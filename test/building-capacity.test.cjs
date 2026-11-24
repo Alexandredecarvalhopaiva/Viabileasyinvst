@@ -28,7 +28,7 @@ test('O resumo identifica pavimentos sem área após os recuos',()=>{
 test('Cálculo de um terreno mantém limite documental separado da capacidade geométrica',()=>{
  const ctx={proj4:require('../dist/vendor/geometry/proj4.js'),ClipperLib:require('../dist/vendor/geometry/clipper.js'),module:{exports:{}},BuildingCapacity:B};vm.createContext(ctx);
  vm.runInContext(fs.readFileSync('dist/parcel-geometry.js','utf8')+'\nthis.G=ParcelGeometry;',ctx);
- vm.runInContext(fs.readFileSync('dist/setback-rules.js','utf8'),ctx);
+ vm.runInContext(fs.readFileSync('dist/urban-rules.js','utf8')+'\nthis.UrbanRules=UrbanRules;',ctx);vm.runInContext(fs.readFileSync('dist/setback-rules.js','utf8'),ctx);
  const app=fs.readFileSync('dist/app.js','utf8');ctx.getLotGeometry=lot=>lot.geometry;
  vm.runInContext(app.slice(app.indexOf('function calc('),app.indexOf('function miniMap('))+'\nthis.calculate=calc;',ctx);
  const lot={area:600,geometry:ctx.G.rectangle(20,30),buildingLimit:{...reference,maxFloors:4},urbanContext:{mode:'catalog',zone:'ZH1',coastal:'outside',regime:'ordinary'}};

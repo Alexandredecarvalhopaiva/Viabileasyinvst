@@ -39,3 +39,8 @@
 @media(max-width:700px){#setback-rule-form>.btn{width:100%}}
 
 .setback-canvas-tag{display:inline-flex;align-items:center;padding:6px 9px;margin-left:8px;border:1px solid #dce7ec;border-radius:6px;background:#ffffffeb;font-size:11px;color:#526779}
+
+/* The report is printed: source columns must wrap instead of scrolling. */
+.urban-report .compare-table{min-width:0;width:100%;table-layout:fixed}
+.urban-report .compare-table th,.urban-report .compare-table td{white-space:normal;overflow-wrap:anywhere}
+.urban-report h4{margin:16px 0 8px}

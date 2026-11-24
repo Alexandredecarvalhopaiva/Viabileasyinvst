@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const ctx={URL,proj4:require('../dist/vendor/geometry/proj4.js'),ClipperLib:require('../dist/vendor/geometry/clipper.js'),module:{exports:{}}};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('dist/parcel-geometry.js','utf8')+'\nthis.G=ParcelGeometry;',ctx);
-vm.runInContext(fs.readFileSync('dist/setback-rules.js','utf8')+'\nthis.R=SetbackRules;',ctx);
+vm.runInContext(fs.readFileSync('dist/urban-rules.js','utf8')+'\nthis.UrbanRules=UrbanRules;',ctx);vm.runInContext(fs.readFileSync('dist/setback-rules.js','utf8')+'\nthis.R=SetbackRules;',ctx);
 const {G,R}=ctx;
 vm.runInContext(fs.readFileSync('dist/building-capacity.js','utf8'),ctx);
 const app=fs.readFileSync('dist/app.js','utf8');
