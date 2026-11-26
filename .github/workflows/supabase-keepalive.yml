@@ -1,0 +1,27 @@
+name: Supabase keepalive
+# Free Supabase projects pause after a week without activity. /api/ready runs
+# public.viabil_ready(), which reads viabil_private.profiles, so this request touches the database.
+on:
+  schedule:
+    - cron: "17 9 */2 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://viabileasy.pages.dev' }}
+    steps:
+      - name: Call readiness endpoint
+        run: |
+          for attempt in 1 2 3; do
+            if curl --silent --show-error --fail --max-time 30 "$APP_URL/api/ready"; then
+              echo
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::$APP_URL/api/ready não respondeu 200 após 3 tentativas."
+          exit 1
