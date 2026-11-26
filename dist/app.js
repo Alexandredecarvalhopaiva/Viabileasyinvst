@@ -158,7 +158,7 @@ function render(){
   $$('#sidebar [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));
   $('#breadcrumb-current').textContent={analysis:'Nova análise',overview:'Visão geral',projects:'Meus estudos',sources:'Fontes e legislação',documents:'Documentos oficiais',admin:'Administração'}[state.page];
   $('#project-count').textContent=state.saved.size;
-  const standardHeading=heading('NOVA ANÁLISE · JOÃO PESSOA / PB','Descubra o potencial do seu terreno.','Informe as medidas ou desenhe o terreno. Revise o formato e explore as possibilidades.',btn('Analisar lote de exemplo','cube','quick-demo'));
+  const standardHeading=heading('NOVO ESTUDO · JOÃO PESSOA / PB','Onde fica o terreno?','Busque ou marque o terreno no mapa; confirmamos zona, via e macrozona no mapa oficial.');
   const explorationHeading=heading(`ESTUDO ${state.lot.id} · ${esc(state.lot.name).toUpperCase()}`,state.step===2?'Possibilidades para o seu terreno.':'Quanto vale este terreno?','Cenários paramétricos, premissas visíveis e decisões mais informadas.',btn('Documentos do terreno','file','lot-documents')+btn('Salvar estudo','folder','save')+btn('Relatório','file','open-report','primary'));
   if(state.page==='analysis'){
     const content=state.step===1?findView():state.step===2?diagnostic():exploreView();
