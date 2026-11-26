@@ -3,39 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0F2D4A">
+  <meta name="theme-color" content="#f7f6f2">
   <meta name="description" content="Explore um protótipo de inteligência urbanística para João Pessoa: terreno, diagnóstico, volumetria e cenários de viabilidade.">
   <title>ViabilEasy — Potencial construtivo</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="./vendor/maplibre/maplibre-gl.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;650;700;750;800&display=swap">
-  <link rel="stylesheet" href="./design-tokens.css">
-  <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./responsive.css">
-  <link rel="stylesheet" href="./brand.css">
-  <link rel="stylesheet" href="./mobile-glass.css">
-  <link rel="stylesheet" href="./map-picker.css">
-  <link rel="stylesheet" href="./simple-flow.css">
-  <link rel="stylesheet" href="./map-explorer.css">
-  <link rel="stylesheet" href="./parcel-form.css">
-  <link rel="stylesheet" href="./auth.css">
-  <link rel="stylesheet" href="./recent-studies.css">
-  <link rel="stylesheet" href="./setbacks.css">
-  <link rel="stylesheet" href="./building-capacity.css">
-  <link rel="stylesheet" href="./public-site.css">
-  <link rel="stylesheet" href="./experience3d/experience.css">
-  <link rel="stylesheet" href="./experience3d/hero-layout.css">
-  <link rel="stylesheet" href="./experience3d/comparison.css">
-  <link rel="stylesheet" href="./ui-system.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="./legacy.css">
+  <link rel="stylesheet" href="./cota.css">
 </head>
 <body data-prototype="true" data-auth="guest">
   <div id="public-site">
     <a class="public-skip" href="#public-main">Pular para o conteúdo</a>
     <header class="public-header">
-      <a class="public-brand" href="/" aria-label="ViabilEasy início"><span class="brand-art"><img src="./assets/viabileasy-logo.png" alt="ViabilEasy" width="560" height="180"></span></a>
+      <a class="public-brand" href="/" aria-label="ViabilEasy início"><span class="ve-logo"><svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" focusable="false"><path d="M8 40V24h6v-8h8V8h8v8h4v24z" fill="currentColor"/><path d="M4 40h40" stroke="currentColor" stroke-width="2"/><path d="M40 8v32M37 8h6M37 40h6" stroke="var(--c-cota-line)" stroke-width="2"/></svg><span>viabileasy</span></span></a>
       <button class="public-menu-toggle" type="button" data-public-menu aria-label="Abrir navegação do site" aria-controls="public-navigation" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <nav id="public-navigation" aria-label="Navegação do site"><a href="#experiencia-3d">Experiência 3D</a><a href="#recursos">Recursos</a><a href="#como-funciona">Como funciona</a></nav>
       <button class="public-button public-login" data-public-login>Entrar</button>
@@ -45,10 +27,10 @@
       <section id="experiencia-3d" class="ve-experience" data-architecture="house" data-layer="building" aria-labelledby="ve-experience-title">
     <div class="ve-hero-layout">
       <header class="ve-hero-content">
-        <span class="ve-eyebrow"><span></span> VIABILIDADE QUE VOCÊ CONSEGUE VER</span>
-        <h1 id="ve-experience-title">O futuro<br><em>toma forma.</em></h1>
-        <p class="ve-hero-description ve-description-desktop">Antes da primeira obra, um novo olhar. Descubra o que o seu terreno pode se tornar.</p>
-        <p class="ve-hero-description ve-description-mobile">Descubra o que o seu terreno pode se tornar.</p>
+        <span class="ve-eyebrow"><span></span> POTENCIAL CONSTRUTIVO · JOÃO PESSOA</span>
+        <h1 id="ve-experience-title">Quanto o terreno vale<br><em>para quem vai construir.</em></h1>
+        <p class="ve-hero-description ve-description-desktop">Em minutos: o que a lei permite, quantas unidades cabem, o residual contra o preço pedido e a permuta. Cada número com a sua fonte.</p>
+        <p class="ve-hero-description ve-description-mobile">Lei, unidades, residual e permuta em minutos, com a fonte de cada número.</p>
         <div class="ve-hero-actions"><button class="ve-hero-primary" type="button" data-require-login="analysis" data-access-label="analisar seu terreno">Analisar meu terreno <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
         <p class="ve-hero-promise">DA LOCALIZAÇÃO À POSSIBILIDADE.</p>
         <div class="ve-hero-evidence" aria-label="Um terreno, cinco possibilidades"><span><b>01</b> terreno</span><i aria-hidden="true"></i><span><b>05</b> possibilidades</span></div>
@@ -165,7 +147,7 @@
   <div id="app" class="app-shell">
     <aside class="sidebar" id="sidebar">
       <button class="icon-button drawer-close" id="drawer-close" aria-label="Fechar menu">Fechar <span data-icon="close"></span></button>
-      <a class="brand" href="./" aria-label="ViabilEasy início"><span class="brand-art"><img src="./assets/viabileasy-logo.png" alt="ViabilEasy — inteligência urbanística para mais possibilidades" width="560" height="180"></span></a>
+      <a class="brand" href="./" aria-label="ViabilEasy início"><span class="ve-logo"><svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" focusable="false"><path d="M8 40V24h6v-8h8V8h8v8h4v24z" fill="currentColor"/><path d="M4 40h40" stroke="currentColor" stroke-width="2"/><path d="M40 8v32M37 8h6M37 40h6" stroke="var(--c-cota-line)" stroke-width="2"/></svg><span>viabileasy</span></span></a>
       <section class="glass-menu-content" aria-labelledby="glass-menu-title">
         <div class="glass-menu-heading"><span class="glass-eyebrow">SEU TERRENO, MAIS POSSIBILIDADES</span><h2 id="glass-menu-title">O que você quer explorar?</h2><p id="glass-menu-context">Selecione um terreno para começar.</p></div>
         <nav class="glass-function-grid" aria-label="Funções do sistema">
@@ -181,29 +163,29 @@
           <button data-mobile-destination="admin" class="glass-function" data-admin-nav hidden><span class="glass-function-icon"><span data-icon="shield"></span></span><span><strong>Administração</strong><small>Visão superadministrador</small></span></button>
           <button data-mobile-destination="overview" class="glass-function"><span class="glass-function-icon"><span data-icon="grid"></span></span><span><strong>Visão geral</strong><small>Seu espaço de trabalho</small></span></button>
         </nav>
-        <div class="glass-menu-footer"><button data-action="choose-layout"><span data-icon="layers"></span>Layouts do protótipo</button><button data-action="about"><span data-icon="help"></span>Ajuda</button></div>
+        <div class="glass-menu-footer"><button data-action="about"><span data-icon="help"></span>Ajuda</button></div>
       </section>
-      <button class="workspace" id="workspace-button"><span class="workspace-avatar">V</span><span><strong>Viabileasy</strong><small>Workspace de demonstração</small></span><span data-icon="chevrons"></span></button>
+      <button class="workspace" id="workspace-button"><span class="workspace-avatar">V</span><span><strong>Meu espaço</strong><small>Estudos e documentos</small></span><span data-icon="chevrons"></span></button>
       <div class="nav-caption">ÁREA DE TRABALHO</div>
       <nav class="main-nav" aria-label="Navegação principal">
-        <button data-page="overview"><span data-icon="grid"></span>Visão geral</button>
-        <button data-page="analysis" class="active"><span data-icon="scan"></span>Nova análise<span class="nav-new">+</span></button>
-        <button data-page="projects"><span data-icon="folder"></span>Meus estudos<span class="nav-count" id="project-count">0</span></button>
-        <button data-page="documents"><span data-icon="upload"></span>Documentos oficiais</button>
-        <button data-page="sources"><span data-icon="book"></span>Fontes e legislação</button>
+        <button data-page="overview"><span data-icon="grid"></span>Início</button>
+        <button data-page="analysis" class="active"><span data-icon="scan"></span>Novo estudo<span class="nav-new">+</span></button>
+        <button data-page="projects"><span data-icon="folder"></span>Estudos<span class="nav-count" id="project-count">0</span></button>
+        <button data-page="documents"><span data-icon="upload"></span>Documentos</button>
+        <button data-page="sources"><span data-icon="book"></span>Legislação</button>
         <button data-page="admin" data-admin-nav hidden><span data-icon="shield"></span>Administração</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="region-card"><span class="region-pulse"></span><div><strong>João Pessoa, PB</strong><small>Recorte inicial do produto</small></div><span data-icon="pin"></span></div>
-        <button class="help-link" id="about-button"><span data-icon="help"></span>Sobre este protótipo<span data-icon="external"></span></button>
+        <button class="help-link" id="about-button"><span data-icon="help"></span>Ajuda</button>
         <button class="account-sidebar" data-account-open type="button" aria-label="Abrir meu perfil"><span class="account-avatar">VE</span><span><strong>Minha conta</strong><small>Meu perfil e acesso</small></span></button>
       </div>
     </aside>
     <div class="main-shell">
       <header class="topbar">
-        <a class="mobile-brand" href="./" aria-label="ViabilEasy início"><span class="brand-art"><img src="./assets/viabileasy-logo.png" alt="ViabilEasy — inteligência urbanística para mais possibilidades" width="560" height="180"></span></a>
+        <a class="mobile-brand" href="./" aria-label="ViabilEasy início"><span class="ve-logo"><svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" focusable="false"><path d="M8 40V24h6v-8h8V8h8v8h4v24z" fill="currentColor"/><path d="M4 40h40" stroke="currentColor" stroke-width="2"/><path d="M40 8v32M37 8h6M37 40h6" stroke="var(--c-cota-line)" stroke-width="2"/></svg><span>viabileasy</span></span></a>
         <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-current">Nova análise</strong></div>
-        <div class="topbar-end"><span id="usage-balance" class="usage-balance" aria-live="polite" hidden></span><span class="prototype-tag"><span></span>Protótipo interativo</span><span class="topbar-divider"></span><span class="version">Especificação v3.0</span><button class="icon-button" id="notification-button" aria-label="Ver pendências"><span data-icon="bell"></span><b></b></button><button class="account-topbar" data-account-open type="button" aria-label="Abrir meu perfil"><span class="account-avatar">VE</span></button></div>
+        <div class="topbar-end"><span id="usage-balance" class="usage-balance" aria-live="polite" hidden></span><button class="icon-button" id="notification-button" aria-label="Ver pendências"><span data-icon="bell"></span><b></b></button><button class="account-topbar" data-account-open type="button" aria-label="Abrir meu perfil"><span class="account-avatar">VE</span></button></div>
       </header>
       <main id="main-content" tabindex="-1"></main>
       <footer class="workspace-contact-footer"><nav class="desktop-contact-links" aria-label="Contato com Alexandre Paiva">

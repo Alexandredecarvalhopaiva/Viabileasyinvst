@@ -34,6 +34,6 @@ test('Cálculo de um terreno mantém limite documental separado da capacidade ge
  const lot={area:600,geometry:ctx.G.rectangle(20,30),buildingLimit:{...reference,maxFloors:4},urbanContext:{mode:'catalog',zone:'ZH1',coastal:'outside',regime:'ordinary'}};
  const config={floors:8,to:50,efficiency:76,unitArea:70,use:'H3',price:8200,cost:2700,landPrice:100000,indirect:22,profit:18};
  const result=ctx.calculate(lot,config);assert.equal(result.buildingCapacity.aboveReference,true);assert.equal(result.floorPlates.length,8);
- assert.equal(result.height,24);assert.equal(result.buildingCapacity.source.reference,reference.reference);
+ assert.equal(result.height,28.65); // térreo 4 m + 7 × 2,95 m + coroamento 4 massert.equal(result.buildingCapacity.source.reference,reference.reference);
  lot.geometry=ctx.G.rectangle(4,6);lot.area=24;assert.equal(ctx.calculate(lot,config).buildingCapacity.modeledFloors,0);
 });

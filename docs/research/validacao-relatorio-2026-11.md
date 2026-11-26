@@ -32,3 +32,23 @@ Texto sancionado da LC 164/2024 (arquivo acima do limite do leitor), mapas e cam
 - [LC 171/2025](https://sapl.joaopessoa.pb.leg.br/norma/22012), [minuta do Plano Diretor, 06/2022](https://planodiretor.joaopessoa.pb.gov.br/wp-content/uploads/2022/06/115_2022.06.01_PDM-1-1.pdf)
 - [MP 82/2025, tramitação](https://sapl.joaopessoa.pb.leg.br/materia/194947/tramitacao), [CRECI-PB, 23/11/2026](https://creci-pb.gov.br/lei-do-gabarito-creci-pb-cobra-agilidade-em-nova-regra-para-a-orla-de-joao-pessoa/)
 - [ITBI](https://paraibabusiness.com.br/apartamento-de-r-500-mil-tem-itbi-de-r-15-mil-em-joao-pessoa/), [RET](https://planning.com.br/ret-regime-tributacao-incorporadoras/), [preços pedidos](https://acorridadosbairros.com.br/pb/joao-pessoa/apartamentos/)
+
+## Premissas de arquitetura (26/11/2026)
+
+Revisão a pedido de arquiteto sênior, implementada em `dist/urban-rules.js`. **Todos os valores abaixo são premissas de mercado, não lei**: servem para estimar o programa e devem ser substituídos pelo projeto quando houver. A única regra legal desta seção é a exceção de elevador em HIS (LC 155/2023), já registrada no item 4.
+
+| Premissa | Valor | Observação |
+|---|---|---|
+| Eficiência por tipologia | privativa = menor entre (laje − núcleo − circulação) e laje × eficiência do produto | Varanda soma à privativa. Eficiência vem de `config.efficiency` |
+| Núcleo (escada, elevador, shafts) | 22 m² até 4 pavimentos efetivos; 42 m² de 5 a 12; 60 m² acima de 12 | Substitui 20 e 37,4 m² |
+| Circulação horizontal | 2 m² por unidade quando o andar tem 4 ou mais unidades | Unidades estimadas por floor(laje ÷ área da unidade) |
+| Lâmina mínima | 8,00 m | Substitui 5,00 m. No lote-teste 12 × 30 m, os pavimentos 4 a 6 (6,0; 5,4; 4,8 m) deixam de receber unidades |
+| Vaga no térreo | 25 m² por vaga, com manobra | Remove a regra de 15 m² para lotes até 15 m de testada |
+| Reserva técnica do térreo | 20% da laje do térreo | Guarita, medidores, lixo e lazer; não recebe unidades nem vagas |
+| Pé-direito (piso a piso) | térreo 4,0 m (Misto 4,8 m); residencial 2,95 m; Comercial 3,6 m; coroamento de 4,0 m acima da última laje | `floorHeights` e `totalHeight`; ainda não usados no cálculo da altura |
+| Elevador em HIS | exigido acima de 5 pavimentos (demais usos, acima de 4) | Lei (LC 155/2023); parâmetro `his` opcional |
+| Custo pelo CUB | CUB × 1,4 | Multiplicador cobre fundação, elevadores, projetos e BDI, que não estão no CUB. Não substitui o custo informado |
+| CUB-PB, dez/2025 (R$/m²) | R8-N 1.859,77; R16-N 1.639,59; R8-A 2.433,35; PP-4-N 1.973,64; PIS 1.080,73; CSL-8-N 1.629,86; CSL-16-N 2.192,33 | [Sinduscon-JP](https://sindusconjp.com.br/wp-content/uploads/2026/01/2025-12-Tabela-CUB-m2-variacao-percentualPublicado.pdf). Leitura por extração de texto do PDF: conferir na tabela publicada |
+| Vagas por unidade (produto) | alto padrão 2; médio 1; compacto 0,5; MCMV até 1 | Substitui 1 vaga por UH quando informado em `premises.parkingPerUnit`; nunca abaixo do mínimo legal |
+
+Tipologias (`TYPOLOGIES`): alto padrão (H3, 180 m², 80%, 1–2 por andar, R8-A); médio (H3, 70 m², 76%, 2–4, R8-N); compacto/studio (H3, 32 m², 72%, 6–10, R16-N); MCMV/HIS (H3, 45 m², 80%, 4–8, PIS); salas (Comercial, 40 m², 72%, CSL-8-N); flats (Flats, 30 m², 68%, CSL-16-N). Áreas, eficiências e unidades por andar são referências de mercado, não exigências.

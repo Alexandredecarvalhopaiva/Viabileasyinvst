@@ -76,10 +76,10 @@ export function renderExperience(root, { parcel, scenarios }) {
   root.innerHTML = `
     <div class="ve-hero-layout">
       <header class="ve-hero-content">
-        <span class="ve-eyebrow"><span></span> VIABILIDADE QUE VOCÊ CONSEGUE VER</span>
-        <h1 id="ve-experience-title">O futuro<br><em>toma forma.</em></h1>
-        <p class="ve-hero-description ve-description-desktop">Antes da primeira obra, um novo olhar. Descubra o que o seu terreno pode se tornar.</p>
-        <p class="ve-hero-description ve-description-mobile">Descubra o que o seu terreno pode se tornar.</p>
+        <span class="ve-eyebrow"><span></span> POTENCIAL CONSTRUTIVO · JOÃO PESSOA</span>
+        <h1 id="ve-experience-title">Quanto o terreno vale<br><em>para quem vai construir.</em></h1>
+        <p class="ve-hero-description ve-description-desktop">Em minutos: o que a lei permite, quantas unidades cabem, o residual contra o preço pedido e a permuta. Cada número com a sua fonte.</p>
+        <p class="ve-hero-description ve-description-mobile">Lei, unidades, residual e permuta em minutos, com a fonte de cada número.</p>
         <div class="ve-hero-actions"><button class="ve-hero-primary" type="button" data-require-login="analysis" data-access-label="analisar seu terreno">Analisar meu terreno ${icon('arrow')}</button></div>
         <p class="ve-hero-promise">DA LOCALIZAÇÃO À POSSIBILIDADE.</p>
         <div class="ve-hero-evidence" aria-label="Um terreno, cinco possibilidades"><span><b>01</b> terreno</span><i aria-hidden="true"></i><span><b>05</b> possibilidades</span></div>

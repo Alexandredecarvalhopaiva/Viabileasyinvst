@@ -1,0 +1,22 @@
+/* Previous stylesheets, kept in one lower cascade layer while screens migrate to cota.css.
+   Anything unlayered (cota.css) wins over this layer without !important or extra specificity. */
+@import url("./vendor/leaflet/leaflet.css") layer(vendor);
+@import url("./vendor/maplibre/maplibre-gl.css") layer(vendor);
+@import url("./design-tokens.css") layer(legacy);
+@import url("./styles.css") layer(legacy);
+@import url("./responsive.css") layer(legacy);
+@import url("./brand.css") layer(legacy);
+@import url("./mobile-glass.css") layer(legacy);
+@import url("./map-picker.css") layer(legacy);
+@import url("./simple-flow.css") layer(legacy);
+@import url("./map-explorer.css") layer(legacy);
+@import url("./parcel-form.css") layer(legacy);
+@import url("./auth.css") layer(legacy);
+@import url("./recent-studies.css") layer(legacy);
+@import url("./setbacks.css") layer(legacy);
+@import url("./building-capacity.css") layer(legacy);
+@import url("./public-site.css") layer(legacy);
+@import url("./experience3d/experience.css") layer(legacy);
+@import url("./experience3d/hero-layout.css") layer(legacy);
+@import url("./experience3d/comparison.css") layer(legacy);
+@import url("./ui-system.css") layer(legacy);

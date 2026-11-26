@@ -12,7 +12,9 @@ const UrbanRules=(()=>{
   parking:{kind:'lei',text:'LC 169/2024, Anexo V; LUOS, arts. 88 e 89, parágrafo 4º',url:LC169+'#page=5'},
   elevator:{kind:'lei',text:'LC 155/2023 (Código de Obras, arts. 162 e 218-A)',url:LC155},
   balcony:{kind:'lei',text:'Código de Obras, art. 222; LUOS, art. 74, parágrafo 1º',url:LUOS},
-  coastal:{kind:'lei',text:'LC 169/2024, Anexo IV, nota F; LUOS, arts. 61 e 62',url:LUOS}
+  coastal:{kind:'lei',text:'LC 169/2024, Anexo IV, nota F; LUOS, arts. 61 e 62',url:LUOS},
+  architecture:{kind:'premissa',text:'Premissas de arquitetura de 26/11/2026 (núcleo, circulação, eficiência, lâmina, vaga, reserva do térreo, pé-direito): mercado, não lei',url:null},
+  cub:{kind:'secundaria',text:'Sinduscon-JP, CUB/m² de dezembro/2025 (NBR 12721); leitura por extração de texto do PDF, conferir na tabela',url:'https://sindusconjp.com.br/wp-content/uploads/2026/01/2025-12-Tabela-CUB-m2-variacao-percentualPublicado.pdf'}
  };
  // TO and TAP in percent. Setbacks stay in SetbackRules.
  const occupancy={ZH1:{to:50,tap:10},ZH2:{to:55,tap:5},ZH3:{to:50,tap:5},ZH4:{to:50,tap:15},ZH5:{to:50,tap:15}};
@@ -20,7 +22,23 @@ const UrbanRules=(()=>{
  // MBD: 1,0 was reported, the 2022 draft says 0,5. Unresolved, so no maximum is offered.
  const macrozones={MAD1:{name:'MAD-1',max:6},MAD2:{name:'MAD-2',max:4},MAD3:{name:'MAD-3',max:2},MPA:{name:'MPA',max:1},MBD:{name:'MBD',max:null}};
  const roadClasses={local:'Via local',coletora:'Via coletora',arterial:'Via arterial',expressa:'Via expressa'};
- const MIN_SLAB=5,NOTE_B_FLOORS=4,BALCONY=.5,EXEMPT_ZONES=['ZCS1','ZCS2','ZCS3','ZCS4'];
+ const NOTE_B_FLOORS=4,BALCONY=.5,EXEMPT_ZONES=['ZCS1','ZCS2','ZCS3','ZCS4'];
+ /* Architecture assumptions (market practice, not law). See "Premissas de arquitetura (26/11/2026)" in the report. */
+ const MIN_SLAB=8,STALL_AREA=25,GROUND_RESERVE=.2,CIRCULATION_PER_UNIT=2,CIRCULATION_FROM_UNITS=4,TOP_HEIGHT=4;
+ /* CUB/m² Sinduscon-JP, dezembro/2025, R$/m². Read by PDF text extraction: confirm against the published table. */
+ const CUB_PB={month:'2025-12',source:'https://sindusconjp.com.br/wp-content/uploads/2026/01/2025-12-Tabela-CUB-m2-variacao-percentualPublicado.pdf',
+  values:{'R8-N':1859.77,'R16-N':1639.59,'R8-A':2433.35,'PP-4-N':1973.64,'PIS':1080.73,'CSL-8-N':1629.86,'CSL-16-N':2192.33}};
+ // Foundation, elevators, projects and BDI are outside the CUB: the multiplier is a product assumption.
+ function costFromCub(standard,multiplier=1.4){const v=CUB_PB.values[standard];return v==null?null:v*multiplier}
+ /* Product presets. parkingPerUnit replaces the 1 space per unit product rule; efficiency is private/plate in %. */
+ const TYPOLOGIES=[
+  {id:'alto',name:'Alto padrão',use:'H3',unitArea:180,efficiency:80,unitsPerFloorHint:[1,2],parkingPerUnit:2,cub:'R8-A',his:false,priceNote:'Preço de bairro nobre; confira lançamentos comparáveis.'},
+  {id:'medio',name:'Médio padrão',use:'H3',unitArea:70,efficiency:76,unitsPerFloorHint:[2,4],parkingPerUnit:1,cub:'R8-N',his:false,priceNote:'Mediana de anúncios do bairro é preço pedido, não fechado.'},
+  {id:'compacto',name:'Compacto / studio',use:'H3',unitArea:32,efficiency:72,unitsPerFloorHint:[6,10],parkingPerUnit:.5,cub:'R16-N',his:false,priceNote:'Preço por m² maior; liquidez depende de localização e investidor.'},
+  {id:'mcmv',name:'MCMV / HIS',use:'H3',unitArea:45,efficiency:80,unitsPerFloorHint:[4,8],parkingPerUnit:1,cub:'PIS',his:true,priceNote:'Teto de preço da faixa do programa; até 1 vaga por unidade.'},
+  {id:'salas',name:'Salas comerciais',use:'Comercial',unitArea:40,efficiency:72,unitsPerFloorHint:null,parkingPerUnit:null,cub:'CSL-8-N',his:false,priceNote:'Mercado de salas sensível a vacância; confira aluguel e venda.'},
+  {id:'flats',name:'Flats',use:'Flats',unitArea:30,efficiency:68,unitsPerFloorHint:null,parkingPerUnit:null,cub:'CSL-16-N',his:false,priceNote:'Hotelaria: receita depende de operadora e ocupação.'}
+ ];
  // Product assumptions and editable finance inputs. Saved with the lot.
  const defaults={regime:'general',parkingPolicy:'product',elevatorCost:0,projectCost:0,indirectVgv:10,admin:12,ret:4,itbi:3,tma:13.75,preMonths:6,buildMonths:24,duringBuild:40};
  const number=(v,d,min=0,max=1e12)=>Number.isFinite(v)?Math.min(max,Math.max(min,v)):d;
@@ -29,6 +47,8 @@ const UrbanRules=(()=>{
   for(const k of Object.keys(defaults))if(typeof defaults[k]==='number')out[k]=number(input[k],defaults[k],0,['indirectVgv','admin','ret','itbi','duringBuild'].includes(k)?100:k==='tma'?200:k.endsWith('Months')?240:1e12);
   out.buildMonths=Math.max(1,Math.round(out.buildMonths));out.preMonths=Math.round(out.preMonths);
   out.parkingPolicy=input.parkingPolicy==='legal'?'legal':'product';
+  // Product rule from the typology; null keeps the 1 space per H3 unit rule.
+  out.parkingPerUnit=input.parkingPerUnit==null||input.parkingPerUnit===''?null:number(Number(input.parkingPerUnit),null,0,10);
   out.regime=(config.regime||input.regime)==='noteB'?'noteB':'general';
   return out;
  }
@@ -67,9 +87,20 @@ const UrbanRules=(()=>{
   return Math.max(...values)-Math.min(...values);
  }
  const stacked=use=>use==='H3'||use==='Flats'||use==='Misto';
- const coreArea=floors=>floors<=4?20:37.4;
- const elevatorRequired=(floors,use)=>use!=='H1'&&floors>4;
- const stallArea=lot=>(lot.width||0)<=15?15:25;
+ // Core (stairs, elevators, shafts) grows with the effective floors. Premise.
+ const coreArea=floors=>floors<=4?22:floors<=12?42:60;
+ // Horizontal corridor: 2 m² per unit when the floor has 4 or more units (units estimated as floor(plate/unitArea)). Premise.
+ const circulationArea=(area,unitArea)=>{const n=unitArea>0?Math.floor((area+1e-7)/unitArea):0;return n>=CIRCULATION_FROM_UNITS?n*CIRCULATION_PER_UNIT:0};
+ // LC 155/2023: above 4 floors; social housing (HIS) above 5.
+ const elevatorRequired=(floors,use,his=false)=>use!=='H1'&&floors>(his?5:4);
+ // 25 m² per space on the ground floor including manoeuvre. Premise; the lot argument is kept for compatibility.
+ const stallArea=()=>STALL_AREA;
+ /* Floor-to-floor height of each floor (m). Premise. The roof crown above the last slab is list.topHeight. */
+ function floorHeights(floors,use){
+  const n=Math.max(0,Math.floor(floors||0)),typical=use==='Comercial'?3.6:2.95,ground=use==='Misto'?4.8:4;
+  const list=Array.from({length:n},(_,i)=>i===0?ground:typical);list.topHeight=n?TOP_HEIGHT:0;return list;
+ }
+ const totalHeight=(floors,use)=>{const h=floorHeights(floors,use);return h.reduce((a,b)=>a+b,0)+h.topHeight};
  /* Legal minimum number of car spaces, rounded up (LUOS art. 89 §4). `area` is the built area of the use. */
  function legalParking(lot,use,units,unitArea,area){
   const c=lot.urbanContext||{},local=c.roadClass==='local';
@@ -87,13 +118,22 @@ const UrbanRules=(()=>{
  }
  function requiredParking(lot,config,p,units,area){
   const legal=legalParking(lot,config.use,units,config.unitArea,area);
-  return {legal,target:config.use==='H3'&&p.parkingPolicy==='product'?Math.max(legal,units):legal};
+  if(p.parkingPolicy!=='product'||config.use==='Comercial')return {legal,target:legal};
+  if(p.parkingPerUnit!=null)return {legal,target:Math.max(legal||0,Math.ceil(units*p.parkingPerUnit-1e-9))};
+  return {legal,target:config.use==='H3'?Math.max(legal,units):legal};
  }
  /* Units per floor (a unit never crosses slabs). Garage occupies the ground floor outside the front setback. */
  function program(lot,config,plates,p){
   const modeled=plates.filter(x=>x.area>.01),effectiveFloors=modeled.length?modeled.at(-1).floor:0,core=coreArea(effectiveFloors);
-  const each=stallArea(lot),fit=a=>Math.floor((a+1e-7)/config.unitArea);
-  for(const plate of plates)plate.private=plate.area>.01?Math.max(0,plate.area-core)+(plate.balcony||0):0;
+  const each=stallArea(lot),fit=a=>Math.floor((a+1e-7)/config.unitArea),eff=Number.isFinite(config.efficiency)&&config.efficiency>0?Math.min(1,config.efficiency/100):1;
+  // Private area: the smaller of (plate - core - corridor) and plate x typology efficiency; balcony is added.
+  for(const plate of plates){
+   plate.circulation=plate.area>.01?circulationArea(plate.area,config.unitArea):0;
+   plate.private=plate.area>.01?Math.max(0,Math.min(plate.area-core-plate.circulation,plate.area*eff))+(plate.balcony||0):0;
+  }
+  // 20% of the ground plate is reserved (gatehouse, meters, waste, leisure): no units, no spaces.
+  const groundReserve=plates[0]?.area>.01?plates[0].area*GROUND_RESERVE:0;
+  if(plates[0])plates[0].private=Math.max(0,plates[0].private-groundReserve);
   const ground=plates[0]?.private||0,upper=plates.slice(1).reduce((n,x)=>n+fit(x.private),0);
   const gross=plates.reduce((n,x)=>n+x.area,0),directSpaces=Math.floor((lot.width||0)/2.5);
   if(config.use==='Comercial'){
@@ -110,7 +150,7 @@ const UrbanRules=(()=>{
   function finish(units,geometricUnits,limited,need,garage){
    const capacity=Math.floor((ground+1e-7)/each);
    return {units,geometricUnits,limitedByParking:limited,legalParking:need.legal,targetParking:need.target,parkingCapacity:capacity,parkingShort:Math.max(0,(need.target||0)-capacity),
-    garageArea:garage,stallArea:each,directSpaces,core,effectiveFloors,privateArea:plates.reduce((n,x)=>n+(x.private||0),0)};
+    garageArea:garage,stallArea:each,directSpaces,core,effectiveFloors,groundReserve,efficiency:eff*100,privateArea:plates.reduce((n,x)=>n+(x.private||0),0)};
   }
  }
  /* Table III (use x road class). Anything depending on agencies is never presented as permitted. */
@@ -175,6 +215,6 @@ const UrbanRules=(()=>{
   list.push('Diretriz viária, topografia, restrições ambientais e patrimoniais: não verificadas.');
   return list;
  }
- return {sources,occupancy,macrozones,roadClasses,defaults,BASE_CA,MIN_SLAB,NOTE_B_FLOORS,BALCONY,premises,noteB,activeNoteB,limits,caliper,extent,stacked,coreArea,elevatorRequired,stallArea,legalParking,program,usePermission,coastal,finance,pendencies};
+ return {sources,occupancy,macrozones,roadClasses,defaults,BASE_CA,MIN_SLAB,STALL_AREA,GROUND_RESERVE,TOP_HEIGHT,CUB_PB,TYPOLOGIES,NOTE_B_FLOORS,BALCONY,premises,noteB,activeNoteB,limits,caliper,extent,stacked,coreArea,circulationArea,elevatorRequired,stallArea,floorHeights,totalHeight,costFromCub,legalParking,program,usePermission,coastal,finance,pendencies};
 })();
 if(typeof module!=='undefined')module.exports=UrbanRules;
