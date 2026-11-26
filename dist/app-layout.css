@@ -30,3 +30,11 @@
 .studio-canvas-wrap>.massing-canvas{order:1}
 .studio-canvas-wrap>#building-capacity-header{order:3}
 @media (max-width:599px){.studio-instruction{display:none!important}.studio-top,.studio-bottom{position:static!important;padding:var(--c-s2) var(--c-s3)!important;background:var(--c-surface)}}
+
+/* Logo: original ViabilEasy idea redrawn (bars on the lot, "Viabil" ink + "Easy" Atlântico). */
+.ve-logo{gap:10px;font:700 20px/1 var(--font-sans);letter-spacing:-.03em;color:var(--c-ink)}
+.ve-logo b{font-weight:700;color:var(--c-atlantico)}
+.ve-logo svg{width:30px;height:30px}
+.report-letterhead .ve-logo{font-size:22px}.report-letterhead .ve-logo svg{width:34px;height:34px}
+/* The top bar repeats the logo only when the sidebar is hidden (same rule as mobileQuery in app.js). */
+@media (min-width:1441px),(min-width:1280px) and (hover:hover){.topbar .mobile-brand{display:none}}
