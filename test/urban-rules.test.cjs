@@ -5,7 +5,7 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('dist/parcel-geometry.js','utf8')+'\nthis.G=ParcelGeometry;',ctx);
 vm.runInContext(fs.readFileSync('dist/setback-rules.js','utf8')+'\nthis.R=SetbackRules;',ctx);
 const app=fs.readFileSync('dist/app.js','utf8');ctx.getLotGeometry=lot=>lot.geometry;
-vm.runInContext(app.slice(app.indexOf('function calc('),app.indexOf('function miniMap('))+'\nthis.calculate=calc;',ctx);
+vm.runInContext(fs.readFileSync('dist/calc.js','utf8')+'\nthis.calculate=calc;',ctx);
 const near=(a,b,e=.02)=>assert.ok(Math.abs(a-b)<=e,a+' != '+b);
 const urban={mode:'catalog',zone:'ZH1',coastal:'outside',regime:'ordinary',roadClass:'local',macrozone:'MAD1'};
 const lot=(context={},premises)=>({area:360,width:12,depth:30,coastal:false,geometry:ctx.G.rectangle(12,30),urbanContext:{...urban,...context},premises});

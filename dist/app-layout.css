@@ -1,0 +1,32 @@
+/* Study layout on the Cota system: the model leads, controls follow.
+   Loaded after cota.css; uses only --c-* tokens so it follows the light and dark themes. */
+.link-button{border:0;background:none;padding:0;color:var(--c-atlantico);font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.link-button:hover{color:var(--c-ink)}
+
+/* 3D tab: model first, capacity summary under it */
+.studio-canvas-wrap{display:flex;flex-direction:column;border:1px solid var(--c-line);border-radius:var(--c-r-md);overflow:hidden}
+.studio-canvas-wrap>#building-capacity-header{order:3;border-top:1px solid var(--c-line);background:var(--c-surface)}
+.studio-canvas-wrap>.massing-canvas{order:1}
+.massing-canvas{width:100%;min-height:clamp(320px,52vh,640px);display:block;touch-action:pan-y}
+
+@media (max-width:599px){
+ /* The model sits at the top of the study, about 45% of the screen. */
+ .explorer-layout{display:flex!important;flex-direction:column;gap:0!important}
+ .explorer-layout>.studio-canvas-wrap{order:1;border-radius:var(--c-r-md) var(--c-r-md) 0 0;border-bottom:0}
+ .massing-canvas{min-height:45vh}
+ /* Controls read as a sheet that continues under the model. */
+ .explorer-layout>.controls-panel{order:2;border-radius:0 0 var(--c-r-lg) var(--c-r-lg);border:1px solid var(--c-line);border-top:0;box-shadow:var(--c-sh2);padding:var(--c-s4)!important;position:relative}
+ .explorer-layout>.controls-panel::before{content:"";display:block;width:36px;height:4px;border-radius:999px;background:var(--c-line-strong);opacity:.6;margin:0 auto var(--c-s3)}
+ .studio-tools{flex-wrap:wrap;gap:var(--c-s1)!important}
+ .studio-tools button{min-height:36px}
+ .floor-model-header{grid-template-columns:1fr!important;gap:var(--c-s3)!important}
+ .scenario-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .main-shell,#main-content{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
+
+/* Finance: inputs in two columns on wide screens */
+@media (min-width:1024px){.finance-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--c-s3) var(--c-s4);align-content:start}.finance-form>.panel-kicker,.finance-form>.field-note,.finance-form>button{grid-column:1/-1}}
+.studio-canvas-wrap>*{order:2}
+.studio-canvas-wrap>.massing-canvas{order:1}
+.studio-canvas-wrap>#building-capacity-header{order:3}
+@media (max-width:599px){.studio-instruction{display:none!important}.studio-top,.studio-bottom{position:static!important;padding:var(--c-s2) var(--c-s3)!important;background:var(--c-surface)}}

@@ -47,6 +47,7 @@ const UrbanRules=(()=>{
   for(const k of Object.keys(defaults))if(typeof defaults[k]==='number')out[k]=number(input[k],defaults[k],0,['indirectVgv','admin','ret','itbi','duringBuild'].includes(k)?100:k==='tma'?200:k.endsWith('Months')?240:1e12);
   out.buildMonths=Math.max(1,Math.round(out.buildMonths));out.preMonths=Math.round(out.preMonths);
   out.parkingPolicy=input.parkingPolicy==='legal'?'legal':'product';
+  out.costMode=input.costMode==='manual'?'manual':'cub';
   // Product rule from the typology; null keeps the 1 space per H3 unit rule.
   out.parkingPerUnit=input.parkingPerUnit==null||input.parkingPerUnit===''?null:number(Number(input.parkingPerUnit),null,0,10);
   out.regime=(config.regime||input.regime)==='noteB'?'noteB':'general';
