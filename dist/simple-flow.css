@@ -5,3 +5,82 @@
 @media(max-width:600px){.simple-locate,.simple-measures{padding:20px 17px;border-radius:13px}.simple-start{gap:16px}.simple-section-title{gap:10px}.simple-section-title h2{font-size:19px}.simple-section-description{font-size:14px;margin-bottom:17px}.simple-map-launch{min-height:170px;padding:19px 13px;gap:11px}.simple-map-launch>strong{font-size:18px}.simple-map-launch>span:last-child{font-size:12px;max-width:245px}.simple-map-art{height:65px}.simple-lookup-details>summary{font-size:12px}.simple-lookup-details .lookup-methods .icon{display:none}.simple-lookup-details .lookup-methods button{font-size:12px}.quick-measure-grid{grid-template-columns:1fr;gap:20px}.quick-measure-grid label{font-size:15px}.quick-measure-grid input{font-size:18px}.simple-assumption{margin:20px 0}.simple-assumption p{font-size:13px}.simple-small-note{font-size:12px}.simple-point{gap:8px;padding:11px;flex-wrap:wrap}.simple-point p{font-size:12px}.simple-point>.btn{margin-left:auto}.simple-geometry{padding:3px 15px}.simple-geometry>summary{font-size:12px}.simple-geometry-actions .btn{width:100%;font-size:13px;min-height:46px}.simple-outcome{margin-top:24px}.simple-outcome>span{font-size:13px;align-items:flex-start;line-height:1.6}.simple-outcome>span .icon{margin-top:2px;flex-shrink:0}.simple-outcome p{font-size:13px}.potential-intro{padding:17px;gap:5px}.potential-parcel strong{font-size:25px}.potential-status{padding:12px}.steps-note{display:none}.page-heading:has(+.steps) .heading-actions .btn{min-height:46px}}
 @media print{.simple-geometry,.simple-outcome{display:none}}
 @media(max-width:800px){.simple-start .waiting-measures{display:none}}
+
+/* ── Passo Terreno · Cota: mapa protagonista, busca única, enquadramento detectado ── */
+.ve-terrain{display:grid;gap:var(--c-s4);grid-template-columns:minmax(0,1fr);align-items:start}
+.ve-terrain>*{min-width:0}
+.ve-terrain-map{position:relative;border:1px solid var(--c-line);border-radius:var(--c-r-md);overflow:hidden;background:var(--c-sunken)}
+.ve-terrain-map-slot,.ve-terrain-leaflet{height:45vh;min-height:280px;max-height:560px;width:100%}
+.ve-terrain-leaflet,.ve-terrain-leaflet.leaflet-container{cursor:crosshair;background:#cfdfe2}
+.ve-terrain-map-offline{display:grid;place-items:center;align-content:center;gap:var(--c-s2);height:100%;padding:var(--c-s6);text-align:center;color:var(--c-ink-muted);font-size:14px}
+.ve-terrain-map-offline .icon{width:28px;height:28px}
+.ve-terrain-map-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--c-s3);padding:var(--c-s2) var(--c-s3);border-top:1px solid var(--c-line);background:var(--c-surface)}
+.ve-terrain-map-bar p{display:flex;align-items:center;gap:var(--c-s2);margin:0;min-width:0;font-size:13px;line-height:20px;color:var(--c-ink-2)}
+.ve-terrain-map-bar p .icon{width:16px;height:16px;flex:none;color:var(--c-atlantico)}
+.ve-terrain-map-bar .btn{flex:none;display:inline-flex;align-items:center;gap:var(--c-s2);padding:0 var(--c-s3)}
+.ve-terrain-map-bar .btn .icon{width:16px;height:16px}
+.ve-terrain-basemap{display:flex;border:1px solid var(--c-line-strong);border-radius:var(--c-r-sm);overflow:hidden;background:var(--c-surface)}
+.ve-terrain-basemap button{min-height:32px;padding:0 var(--c-s3);border:0;background:var(--c-surface);color:var(--c-ink-2);font:500 12px/1 var(--font-sans);cursor:pointer}
+.ve-terrain-basemap button+button{border-left:1px solid var(--c-line)}
+.ve-terrain-basemap button[aria-pressed=true]{background:var(--c-ink);color:#fff}
+.ve-terrain-pin span{display:block;width:22px;height:22px;margin:2px 3px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c-cota);border:3px solid #fff;box-shadow:0 2px 6px rgba(11,18,32,.35)}
+.ve-terrain-side{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--c-s4);min-width:0}
+.ve-terrain-side>*{min-width:0}
+.ve-terrain-card,.ve-zoning,.ve-terrain-measures{border:1px solid var(--c-line);border-radius:var(--c-r-md);background:var(--c-surface);padding:var(--c-s4)}
+.ve-terrain-search{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--c-s2)}
+.ve-terrain-search>*{min-width:0}
+.ve-terrain-search>.ve-field>span{font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.01em}
+.ve-omnibox{display:flex;align-items:center;gap:var(--c-s2);min-height:48px;padding:var(--c-s1) var(--c-s1) var(--c-s1) var(--c-s3);border:1px solid var(--c-line-strong);border-radius:var(--c-r-sm);background:var(--c-surface)}
+.ve-omnibox:focus-within{border-color:var(--c-atlantico);outline:2px solid var(--c-atlantico-soft)}
+.ve-omnibox>.icon{width:18px;height:18px;flex:none;color:var(--c-ink-muted)}
+.ve-omnibox input{flex:1;min-width:0;min-height:40px;border:0;outline:0;background:transparent;color:var(--c-ink);font:400 16px/1.2 var(--font-sans)}
+.ve-omnibox input::-webkit-search-cancel-button{cursor:pointer}
+.ve-omnibox .btn{flex:none;padding:0 var(--c-s4)}
+.ve-omnibox-kind{margin:0;font-size:12px;line-height:16px;color:var(--c-ink-muted)}
+.ve-omnibox-kind[data-kind=coordinates],.ve-omnibox-kind[data-kind=registration],.ve-omnibox-kind[data-kind=address]{color:var(--c-atlantico)}
+.ve-terrain-office{margin-top:var(--c-s1)}
+.ve-terrain-office[hidden]{display:none}
+.ve-terrain-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:var(--c-s2);margin:var(--c-s1) 0 0;padding:var(--c-s3);border-radius:var(--c-r-sm);background:var(--c-paper);font-size:13px;line-height:20px;color:var(--c-ink-2)}
+.ve-terrain-feedback p{margin:0;flex:1 1 200px}
+.ve-terrain-feedback .icon{width:16px;height:16px;flex:none}
+.ve-terrain-feedback.is-error{background:#fdf0ef;color:var(--c-critical)}
+.ve-terrain-results{list-style:none;margin:var(--c-s1) 0 0;padding:0;border:1px solid var(--c-line);border-radius:var(--c-r-sm);overflow:hidden}
+.ve-terrain-results li+li{border-top:1px solid var(--c-line)}
+.ve-terrain-results button{display:flex;align-items:flex-start;gap:var(--c-s2);width:100%;min-height:44px;padding:var(--c-s2) var(--c-s3);border:0;background:var(--c-surface);color:var(--c-ink);font:400 14px/20px var(--font-sans);text-align:left;cursor:pointer}
+.ve-terrain-results button:hover,.ve-terrain-results button:focus-visible{background:var(--c-atlantico-soft)}
+.ve-terrain-results .icon{width:16px;height:16px;flex:none;margin-top:2px;color:var(--c-atlantico)}
+.ve-zoning{display:grid;gap:var(--c-s2)}
+.ve-zoning.is-detected,.ve-zoning.is-confirmed{border-color:var(--c-atlantico)}
+.ve-zoning.is-idle,.ve-zoning.is-unavailable,.ve-zoning.is-loading,.ve-zoning.is-dismissed{background:var(--c-paper)}
+.ve-zoning-head{display:flex;align-items:center;justify-content:space-between;gap:var(--c-s2)}
+.ve-zoning-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--c-s1) var(--c-s2);margin:0;font-size:14px;line-height:22px;color:var(--c-ink-2)}
+.ve-zoning-line strong{font-family:var(--font-sans);font-size:15px;font-weight:600;color:var(--c-ink);font-variant-numeric:tabular-nums}
+.ve-zoning-line .icon{width:16px;height:16px;color:var(--c-positive);align-self:center}
+.ve-zoning-hint{display:flex;align-items:flex-start;gap:var(--c-s2);margin:0;font-size:13px;line-height:20px;color:var(--c-ink-2)}
+.ve-zoning-hint .icon{width:16px;height:16px;flex:none;margin-top:2px;color:var(--c-ink-muted)}
+.ve-zoning-spinner{width:14px;height:14px;flex:none;margin-top:3px;border:2px solid var(--c-line);border-top-color:var(--c-atlantico);border-radius:50%;animation:ve-spin .8s linear infinite}
+@keyframes ve-spin{to{transform:rotate(360deg)}}
+.ve-zoning-notes{margin:0;padding-left:18px;font-size:12px;line-height:18px;color:var(--c-ink-muted)}
+.ve-zoning-notes li+li{margin-top:2px}
+.ve-zoning-check{display:flex;align-items:flex-start;gap:var(--c-s2);padding:var(--c-s2) 0;font-size:13px;line-height:20px;color:var(--c-ink-2);cursor:pointer}
+.ve-zoning-check input{width:18px;height:18px;flex:none;margin-top:1px;accent-color:var(--c-atlantico)}
+.ve-zoning-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--c-s2) var(--c-s4)}
+.ve-zoning-actions .btn{display:inline-flex;align-items:center;gap:var(--c-s2);padding:0 var(--c-s4)}
+.ve-zoning-actions .btn .icon{width:16px;height:16px}
+.ve-link{min-height:40px;padding:0;border:0;background:none;color:var(--c-atlantico);font:500 13px/1.2 var(--font-sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer;justify-self:start;text-align:left}
+.ve-zoning-source{margin:0;font-size:11px;line-height:16px;color:var(--c-ink-muted)}
+.ve-terrain-measures.simple-measures{padding:var(--c-s4);border-radius:var(--c-r-md)}
+.ve-terrain-measures-head{display:grid;gap:var(--c-s1);margin-bottom:var(--c-s1)}
+.ve-terrain-measures-head h2{margin:0;font-size:17px;line-height:24px;font-weight:600;color:var(--c-ink)}
+.ve-terrain-measures .simple-section-description{margin-bottom:var(--c-s3);font-size:13px;line-height:20px;color:var(--c-ink-muted)}
+@media (min-width:960px){
+ .ve-terrain{grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--c-s6)}
+ .ve-terrain-map{position:sticky;top:var(--c-s4)}
+ .ve-terrain-map-slot,.ve-terrain-leaflet{height:calc(100vh - 200px);min-height:480px;max-height:720px}
+ .ve-terrain-card,.ve-zoning,.ve-terrain-measures,.ve-terrain-measures.simple-measures{padding:var(--c-s6)}
+}
+@media (max-width:600px){
+ .ve-terrain{margin-inline:calc(var(--c-s1) * -1)}
+ .ve-terrain-map-bar{flex-wrap:wrap}
+ .ve-omnibox .btn{padding:0 var(--c-s3)}
+}
