@@ -47,10 +47,10 @@ export function createExperience(container, {
     antialias: true, alpha: true, powerPreference: 'low-power',
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 1.8));
-  renderer.setClearColor(0xf5f7f2, 0);
+  renderer.setClearColor(0xf7f6f2, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = .95;
+  renderer.toneMappingExposure = .9;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.setAttribute('aria-label', 'Modelo 3D interativo do terreno demonstrativo');
@@ -68,9 +68,9 @@ export function createExperience(container, {
 
   const camera = new THREE.OrthographicCamera(-50, 50, 35, -35, 0.1, 500);
   camera.position.set(72, 66, 82);
-  const ambient = new THREE.HemisphereLight(0xf4f8ff, 0xb8a98e, 1.35);
+  const ambient = new THREE.HemisphereLight(0xf7f6f2, 0xa9a597, 1.05);
   scene.add(ambient);
-  const sun = new THREE.DirectionalLight(0xffecd3, 2.6);
+  const sun = new THREE.DirectionalLight(0xfff4e6, 2.7);
   sun.position.set(-36, 95, 48);
   sun.castShadow = true;
   sun.shadow.mapSize.set(lowPower ? 512 : 2048, lowPower ? 512 : 2048);
@@ -84,18 +84,18 @@ export function createExperience(container, {
   sun.shadow.bias = -0.0001;
   sun.shadow.radius = 5;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xd0e8ee, 0.8);
+  const fill = new THREE.DirectionalLight(0xe3f0ee, 0.75);
   fill.position.set(40, 20, -25);
   scene.add(fill);
 
   // Local studio sky: filtered light cards supply soft PBR reflections, with no HDR download.
   const sky = new THREE.Scene();
-  sky.background = new THREE.Color(0xdce6e6);
+  sky.background = new THREE.Color(0xe9e7e0);
   const skyGeometry = new THREE.PlaneGeometry(1, 1);
   const skyMaterials = [];
   for (const [color, intensity, x, y, z, size] of [
-    [0xffffff, 3, -20, 40, 20, 55], [0xffe5c1, 2, 30, 15, -20, 30],
-    [0x698177, .6, 0, -20, 0, 70],
+    [0xffffff, 3, -20, 40, 20, 55], [0xfff1de, 2, 30, 15, -20, 30],
+    [0x8e8b80, .6, 0, -20, 0, 70],
   ]) {
     const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
     material.color.multiplyScalar(intensity);

@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { COTA } from './palette.js';
 import { floorPose, assemblySpread } from './assembly.js';
 
 /** Boutique aparthotel: recessed suites, sheltered loggias and a planted roof.
@@ -32,22 +33,23 @@ export function createFlats(scenario) {
   const court = { left: -width * .35 - .15, right: width * .07 + .15,
     back: -depth * .24 - .15, front: depth * .08 + .15 };
   const palette = {
-    plaster: [0xe9dfc9, .89], slab: [0xe2d5bc, .88], stone: [0xb9aa8e, .95],
-    clay: [0x9c5f45, .82], bronze: [0x554c3f, .35], wood: [0x9d754f, .73],
-    glass: [0x6b9393, .18], curtain: [0xd0c3a9, 1], interior: [0x635e50, .96],
-    foliage: [0x60734b, 1], soil: [0x514d39, 1], linen: [0xe9e0cb, 1],
-    water: [0x6c9d98, .18], light: [0xffdda0, .5],
+    // Maquete em argila (identidade Cota); arcos e telhas só se distinguem pelo tom.
+    plaster: [COTA.clay, .9], slab: [COTA.clayTop, .88], stone: [0xdcd8cc, .95],
+    clay: [COTA.clayShadow, .86], bronze: [COTA.clayDeep, .6], wood: [0xd6d1c4, .8],
+    glass: [COTA.glass, .22], curtain: [COTA.clayTop, 1], interior: [0xbdb8aa, .96],
+    foliage: [COTA.leafDeep, 1], soil: [COTA.clayShadow, 1], linen: [COTA.clayTop, 1],
+    water: [0xc4dad6, .18], light: [0xfbf6ea, .5],
   };
   function material(kind) {
     if (!materials.has(kind)) {
       const [color, roughness] = palette[kind];
       const value = new THREE.MeshPhysicalMaterial({ color, roughness,
-        metalness: kind === 'bronze' ? .65 : 0,
-        transparent: kind === 'glass', opacity: kind === 'glass' ? .6 : 1,
+        metalness: kind === 'bronze' ? .12 : 0,
+        transparent: kind === 'glass', opacity: kind === 'glass' ? .55 : 1,
         depthWrite: kind !== 'glass', clearcoat: ['glass', 'water'].includes(kind) ? .8 : 0,
         envMapIntensity: kind === 'glass' ? .55 : .25,
       });
-      if (kind === 'light') { value.emissive.setHex(0xffd59b); value.emissiveIntensity = .5; }
+      if (kind === 'light') { value.emissive.setHex(0xf4ead6); value.emissiveIntensity = .3; }
       value.userData = { baseColor: color, baseOpacity: value.opacity, kind };
       materials.set(kind, value);
     }
@@ -264,7 +266,7 @@ export function createFlats(scenario) {
     materials.forEach(value => {
       const info = value.userData;
       value.wireframe = technical && !['slab', 'foliage'].includes(info.kind);
-      value.color.setHex(technical ? 0x6d9997 : info.baseColor);
+      value.color.setHex(technical ? COTA.brand : info.baseColor);
       value.opacity = opacity * (technical ? .35 : transparent ? Math.min(.3, info.baseOpacity) : info.baseOpacity);
       const blended = value.opacity < 1;
       if (value.transparent !== blended) { value.transparent = blended; value.needsUpdate = true; }
