@@ -33,7 +33,10 @@ function parcelMapSvgPoints(g){const xs=g.vertices.map(p=>p[0]),ys=g.vertices.ma
 function getLotGeometry(lot=state.lot){return lot.geometry||ParcelGeometry.rectangle(lot.width,lot.depth)}
 function parcelStudyEntry(){
  const entry=JSON.parse(JSON.stringify({lot:state.lot,polygon:state.customPolygon,draft:parcelDraft(),context:state.lookupContext,scenario:Object.fromEntries(['floors','to','efficiency','unitArea','use','price','cost','landPrice','indirect','profit'].map(k=>[k,state[k]]))}));
- if(entry.lot.urbanContext)entry.lot.urbanContext.ruleSnapshot=calc().setbackRule;
+ const c=calc();if(entry.lot.urbanContext)entry.lot.urbanContext.ruleSnapshot=c.setbackRule;
+ // Freeze what the client saw, so a shared link or a later rules update cannot silently change it.
+ const n=v=>Number.isFinite(v)?Math.round(v*100)/100:null;
+ entry.lot.meta={engineVersion:'2026.11',rulesVersion:SetbackRules.catalog.id,savedAt:Date.now(),thesis:`${c.units} ${activeProduct().noun} de ${state.unitArea} m² em ${BuildingCapacity.count(c.effectiveFloors||state.floors)}`,result:{residual:n(c.residual),residualPV:n(c.residualPV),vgv:n(c.vgv),units:n(c.units),computable:n(c.computable),ca:n(c.ca),height:n(c.height)}};
  return entry;
 }
 async function saveParcelStudy(){
