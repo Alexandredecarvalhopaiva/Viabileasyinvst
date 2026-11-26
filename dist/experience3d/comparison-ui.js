@@ -1,6 +1,9 @@
+import '../ui-html.js';
 import { formatMoney, formatPercent } from './comparison.js';
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+// Escape compartilhado com o app clássico (dist/ui-html.js define globalThis.escapeHTML).
+const escape = globalThis.escapeHTML;
+
 const number = value => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value);
 const amount = value => `<span title="${escape(formatMoney(value, false))}">${escape(formatMoney(value))}</span>`;
 const rate = value => formatPercent(typeof value === 'number' ? value * 100 : null);

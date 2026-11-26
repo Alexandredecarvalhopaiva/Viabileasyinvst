@@ -22,5 +22,14 @@ if (html.includes('<!-- public-experience:start -->')) {
   const end = html.lastIndexOf('</section>', next) + '</section>'.length;
   html = html.slice(0, start) + generated + html.slice(end);
 }
+// Utilitários de escape/URL (dist/ui-html.js) precisam existir antes dos scripts clássicos do app.
+const uiHtmlTag = '<script src="./ui-html.js"></script>';
+if (!html.includes(uiHtmlTag)) {
+  const anchor = '<script src="./vendor/leaflet/leaflet.js"></script>';
+  const at = html.indexOf(anchor);
+  if (at < 0) throw new Error('Script anchor for ui-html.js not found.');
+  const indent = html.slice(html.lastIndexOf('\n', at) + 1, at);
+  html = html.slice(0, at) + uiHtmlTag + '\n' + indent + html.slice(at);
+}
 await writeFile(target, html);
 console.log('Página pública pré-renderizada a partir dos templates e dados compartilhados.');

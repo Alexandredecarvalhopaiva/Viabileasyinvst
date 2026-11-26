@@ -1,6 +1,9 @@
+import '../ui-html.js';
+
+// Escape compartilhado com o app clássico (dist/ui-html.js define globalThis.escapeHTML).
+const escape = globalThis.escapeHTML;
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const format = value => number.format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
 function icon(name) {

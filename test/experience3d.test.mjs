@@ -132,3 +132,18 @@ test('rejects unbounded collections, duplicate ids and unsafe source URLs', () =
   unsafe.parcel.source.url = 'javascript:alert(1)';
   assert.throws(() => prepareExperienceData(unsafe), TypeError);
 });
+
+test('ui-html: escape único e safeUrl aceitam só http(s) e relativos', async () => {
+  const { createRequire } = await import('node:module');
+  const { escapeHTML, safeUrl } = createRequire(import.meta.url)('../dist/ui-html.js');
+  assert.equal(escapeHTML(`<a href="x" title='y'>&</a>`), '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;');
+  assert.equal(escapeHTML(null), '');
+  for (const ok of ['https://sapl.joaopessoa.pb.leg.br/a?b=1', 'http://example.org', '/api/documents/1/file', './doc.pdf', '?p=2', '#top', '//cdn.example.org/x'])
+    assert.equal(safeUrl(ok), ok);
+  for (const bad of ['javascript:alert(1)', ' JavaScript:alert(1)', 'java\tscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'blob:https://x/1', '\\evil', '', null, undefined])
+    assert.equal(safeUrl(bad), '#');
+  assert.equal(safeUrl('mailto:a@b.c', ''), '');
+  const ui = await import('../dist/experience3d/ui.js');
+  assert.equal(typeof ui.renderExperience, 'function');
+  assert.equal(globalThis.escapeHTML, escapeHTML);
+});
