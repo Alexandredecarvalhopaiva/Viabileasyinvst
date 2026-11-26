@@ -10,15 +10,39 @@ import { Box3 } from '../dist/vendor/three/three.module.js';
 const data = prepareExperienceData({ parcel: demoParcel, scenarios });
 const assumptions = () => structuredClone(demoFinancialAssumptions);
 
-test('residual reserves target profit and excludes land acquisition; return includes land', () => {
+test('landing assumptions follow the app defaults (price, CUB × 1,4, indiretos, RET, ITBI, lucro alvo)', () => {
+  const input = demoFinancialAssumptions;
+  assert.equal(input.landPrice, 1800000);
+  assert.deepEqual([input.indirectRate, input.adminRate, input.retRate, input.itbiRate, input.targetMargin], [.10, .12, .04, .03, .18]);
+  assert.equal(input.cubMultiplier, 1.4);
+  assert.equal(input.cubMonth, '2025-12');
+  assert.match(input.priceLabel, /Preço pedido em anúncios/);
+  assert.ok(Object.values(input.scenarios).every(item => item.salePricePerM2 === 8450));
+  assert.deepEqual(Object.fromEntries(Object.entries(input.scenarios).map(([id, item]) => [id, [item.cub, item.constructionCostPerM2]])), {
+    house: ['R8-N', 2603.68], residential: ['R8-N', 2603.68], commercial: ['CSL-8-N', 2281.8],
+    flats: ['CSL-16-N', 3069.26], mixed: ['R16-N', 2295.43],
+  });
+  assert.deepEqual(data.scenarios.map(item => item.shortName), ['Casa', 'Médio padrão', 'Salas comerciais', 'Flats', 'Compactos']);
+});
+
+test('residual reserves target profit and ITBI, as UrbanRules.finance does; return includes land and ITBI', () => {
   const result = buildComparison(data.scenarios);
   const residential = result.rows.find(row => row.id === 'residential');
-  assert.equal(residential.revenue, 22632192);
-  assert.equal(residential.totalCost, 16617369.6);
-  assert.equal(residential.residual, 3741027.84);
-  assert.equal(residential.profit, 6014822.4);
-  assert.ok(Math.abs(residential.profitability - 36.195995785) < .000001);
-  assert.equal(result.winnerId, 'residential');
+  // 3.168 m² × 76% × R$ 8.450 = VGV; obra = 3.168 m² × CUB R8-N 1.859,77 × 1,4.
+  assert.equal(residential.revenue, 20344896);
+  assert.equal(residential.constructionCost, 8248458.24);
+  assert.equal(residential.adminCost, 989814.99);
+  assert.equal(residential.indirectCost, 3024304.59);
+  assert.equal(residential.taxCost, 813795.84);
+  assert.equal(residential.landCost, 1854000);
+  assert.equal(residential.totalCost, 13940558.67);
+  assert.equal(residential.residual, 4462384.52);
+  assert.equal(residential.profit, 6404337.33);
+  assert.ok(Math.abs(residential.profitability - 45.940320495) < .000001);
+  // Residual + ITBI + custos + lucro alvo fecham exatamente o VGV.
+  const closes = residential.residual * 1.03 + residential.costWithoutLand + residential.targetProfit;
+  assert.ok(Math.abs(closes - residential.revenue) < .05);
+  assert.equal(result.winnerId, 'mixed');
   assert.ok(result.rows.find(row => row.id === 'mixed').builtArea > residential.builtArea);
   assert.equal(result.illustrative, true);
   assert.equal(result.legalValidation, false);
@@ -28,15 +52,16 @@ test('residual reserves target profit and excludes land acquisition; return incl
 
 test('winner responds to financial inputs, instead of a fixed scenario or largest area', () => {
   const input = assumptions();
-  input.scenarios.residential.constructionCostPerM2 = 5000;
-  assert.equal(buildComparison(data.scenarios, input).winnerId, 'flats');
+  input.scenarios.mixed.constructionCostPerM2 = 5000;
+  assert.equal(buildComparison(data.scenarios, input).winnerId, 'residential');
 });
 
 test('incomplete, non-finite, mismatched parcel or unknown method suppress a winner', () => {
   for (const mutate of [
     input => { delete input.landPrice; },
     input => { input.targetMargin = null; },
-    input => { input.sellingRate = Infinity; },
+    input => { input.retRate = Infinity; },
+    input => { delete input.itbiRate; },
     input => { delete input.scenarios.house.salePricePerM2; },
     input => { input.scenarios.flats.constructionCostPerM2 = -1; },
     input => { input.method = 'largest-area'; },

@@ -1,19 +1,41 @@
-export const COMPARISON_METHOD = 'residual-target-margin-v1';
+/** Mesmo método do app (UrbanRules.finance): residual estático com RET, ITBI, indiretos e administração. */
+export const COMPARISON_METHOD = 'residual-target-margin-v2';
 
-/** Invented inputs for the public demonstration, not market quotations. */
+/** CUB/m² Sinduscon-JP, dezembro/2025 (R$/m²), os mesmos valores de dist/urban-rules.js. */
+export const CUB_PB = Object.freeze({
+  month: '2025-12',
+  source: 'https://sindusconjp.com.br/wp-content/uploads/2026/01/2025-12-Tabela-CUB-m2-variacao-percentualPublicado.pdf',
+  values: Object.freeze({ 'R8-N': 1859.77, 'R16-N': 1639.59, 'CSL-8-N': 1629.86, 'CSL-16-N': 2192.33 }),
+});
+/** Fundação, elevadores, projetos e BDI ficam fora do CUB: o multiplicador é premissa de produto, como no app. */
+export const CUB_MULTIPLIER = 1.4;
+/** Mediana do preço pedido em anúncios de João Pessoa (nov/2026). Não é preço de venda fechado. */
+export const DEMO_SALE_PRICE_PER_M2 = 8450;
+export const costFromCub = (standard, multiplier = CUB_MULTIPLIER) => {
+  const value = CUB_PB.values[standard];
+  return value == null ? null : Math.round(value * multiplier * 100) / 100;
+};
+const product = cub => Object.freeze({ salePricePerM2: DEMO_SALE_PRICE_PER_M2, cub, constructionCostPerM2: costFromCub(cub) });
+
+/** Simulação ilustrativa: padrões do app aplicados a um terreno de exemplo, sem vínculo com um lote real. */
 export const demoFinancialAssumptions = Object.freeze({
   method: COMPARISON_METHOD,
   parcelId: 'viabileasy-illustrative-lot-01',
   landPrice: 1800000,
-  overheadRate: .20,
-  sellingRate: .05,
+  indirectRate: .10,
+  adminRate: .12,
+  retRate: .04,
+  itbiRate: .03,
   targetMargin: .18,
+  cubMonth: CUB_PB.month,
+  cubMultiplier: CUB_MULTIPLIER,
+  priceLabel: 'Preço pedido em anúncios · mediana de João Pessoa, nov/2026',
   scenarios: Object.freeze({
-    house: Object.freeze({ salePricePerM2: 8700, constructionCostPerM2: 4200 }),
-    residential: Object.freeze({ salePricePerM2: 9400, constructionCostPerM2: 3600 }),
-    commercial: Object.freeze({ salePricePerM2: 8000, constructionCostPerM2: 3900 }),
-    flats: Object.freeze({ salePricePerM2: 11000, constructionCostPerM2: 4100 }),
-    mixed: Object.freeze({ salePricePerM2: 9000, constructionCostPerM2: 3800 }),
+    house: product('R8-N'),
+    residential: product('R8-N'),
+    commercial: product('CSL-8-N'),
+    flats: product('CSL-16-N'),
+    mixed: product('R16-N'),
   }),
 });
 
@@ -21,8 +43,8 @@ const potential = {
   house: 'Moradia ou revenda',
   residential: 'Venda de apartamentos',
   commercial: 'Venda de salas comerciais',
-  flats: 'Venda de unidades compactas',
-  mixed: 'Venda de lojas e moradias',
+  flats: 'Venda de flats',
+  mixed: 'Venda de compactos e lojas',
 };
 const money = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const finite = (value, min = 0, max = Number.MAX_SAFE_INTEGER) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
@@ -53,8 +75,10 @@ export function buildComparison(scenarios, assumptions = demoFinancialAssumption
   const commonIssues = [];
   if (typeof input.parcelId !== 'string' || !input.parcelId.trim()) commonIssues.push('Terreno de referência não informado.');
   if (!finite(input.landPrice)) commonIssues.push('Valor do terreno não informado ou inválido.');
-  if (!finite(input.overheadRate, 0, 1)) commonIssues.push('Taxa de custos indiretos não informada ou inválida.');
-  if (!finite(input.sellingRate, 0, 1)) commonIssues.push('Taxa de comercialização não informada ou inválida.');
+  if (!finite(input.indirectRate, 0, 1)) commonIssues.push('Indiretos sobre VGV não informados ou inválidos.');
+  if (!finite(input.adminRate, 0, 1)) commonIssues.push('Administração da obra não informada ou inválida.');
+  if (!finite(input.retRate, 0, 1)) commonIssues.push('RET não informado ou inválido.');
+  if (!finite(input.itbiRate, 0, 1)) commonIssues.push('ITBI não informado ou inválido.');
   if (!finite(input.targetMargin, 0, .99)) commonIssues.push('Margem alvo não informada ou inválida.');
   const seen = new Set();
   const rows = scenarios.map(scenario => {
@@ -78,31 +102,38 @@ export function buildComparison(scenarios, assumptions = demoFinancialAssumption
       coefficient: finite(scenario.metrics?.coefficient) ? scenario.metrics.coefficient : null,
       occupancy: finite(scenario.metrics?.occupancy, 0, 100) ? scenario.metrics.occupancy : null,
       investmentPotential: potential[id] || 'Venda das unidades',
-      inputs: { salePricePerM2: prices.salePricePerM2, constructionCostPerM2: prices.constructionCostPerM2, efficiency },
+      inputs: { salePricePerM2: prices.salePricePerM2, constructionCostPerM2: prices.constructionCostPerM2, cub: prices.cub ?? null, efficiency },
       valid: issues.length === 0, issues,
-      sellableArea: null, revenue: null, constructionCost: null, overheadCost: null, sellingCost: null,
-      costWithoutLand: null, totalCost: null, profit: null, residual: null, profitability: null, margin: null,
+      sellableArea: null, revenue: null, constructionCost: null, adminCost: null, indirectCost: null, taxCost: null,
+      costWithoutLand: null, targetProfit: null, landCost: null, totalCost: null, profit: null, residual: null, profitability: null, margin: null,
       viability: { label: 'Premissas a definir', tone: 'neutral' },
       legalValidation: false,
     };
     if (!row.valid) return row;
+    // Mesma sequência de UrbanRules.finance no app (sem cronograma: residual estático).
     const sellableArea = builtArea * efficiency;
     const revenue = sellableArea * prices.salePricePerM2;
     const constructionCost = builtArea * prices.constructionCostPerM2;
-    const overheadCost = constructionCost * input.overheadRate;
-    const sellingCost = revenue * input.sellingRate;
-    const costWithoutLand = constructionCost + overheadCost + sellingCost;
-    const totalCost = costWithoutLand + input.landPrice;
+    const adminCost = constructionCost * input.adminRate;
+    const indirectCost = revenue * input.indirectRate + adminCost;
+    const taxCost = revenue * input.retRate;
+    const costWithoutLand = constructionCost + indirectCost + taxCost;
+    const targetProfit = revenue * input.targetMargin;
+    const beforeItbi = revenue - costWithoutLand - targetProfit;
+    // O ITBI incide sobre o preço do terreno: o residual é o preço que, somado ao ITBI, cabe na conta.
+    const residual = beforeItbi > 0 ? beforeItbi / (1 + input.itbiRate) : beforeItbi;
+    const landCost = input.landPrice * (1 + input.itbiRate);
+    const totalCost = costWithoutLand + landCost;
     const profit = revenue - totalCost;
-    const residual = revenue - costWithoutLand - input.targetMargin * revenue;
-    if (![sellableArea, revenue, constructionCost, overheadCost, sellingCost, costWithoutLand, totalCost, profit, residual].every(value => finite(Math.abs(value)))) {
+    if (![sellableArea, revenue, constructionCost, adminCost, indirectCost, taxCost, costWithoutLand, targetProfit, landCost, totalCost, profit, residual].every(value => finite(Math.abs(value)))) {
       row.valid = false;
       row.issues.push('Premissas excedem os limites numéricos da simulação.');
       return row;
     }
     Object.assign(row, {
       sellableArea: money(sellableArea), revenue: money(revenue), constructionCost: money(constructionCost),
-      overheadCost: money(overheadCost), sellingCost: money(sellingCost), costWithoutLand: money(costWithoutLand),
+      adminCost: money(adminCost), indirectCost: money(indirectCost), taxCost: money(taxCost),
+      costWithoutLand: money(costWithoutLand), targetProfit: money(targetProfit), landCost: money(landCost),
       totalCost: money(totalCost), profit: money(profit), residual: money(residual),
       profitability: profit / totalCost * 100, margin: profit / revenue * 100,
       viability: profit < 0
@@ -128,8 +159,13 @@ export function buildComparison(scenarios, assumptions = demoFinancialAssumption
       complete,
       parcelId: typeof input.parcelId === 'string' ? input.parcelId : null,
       landPrice: finite(input.landPrice) ? input.landPrice : null,
-      overheadRate: finite(input.overheadRate, 0, 1) ? input.overheadRate : null,
-      sellingRate: finite(input.sellingRate, 0, 1) ? input.sellingRate : null,
+      indirectRate: finite(input.indirectRate, 0, 1) ? input.indirectRate : null,
+      adminRate: finite(input.adminRate, 0, 1) ? input.adminRate : null,
+      retRate: finite(input.retRate, 0, 1) ? input.retRate : null,
+      itbiRate: finite(input.itbiRate, 0, 1) ? input.itbiRate : null,
+      cubMonth: typeof input.cubMonth === 'string' ? input.cubMonth : null,
+      cubMultiplier: finite(input.cubMultiplier) ? input.cubMultiplier : null,
+      priceLabel: typeof input.priceLabel === 'string' ? input.priceLabel : null,
       targetMargin: finite(input.targetMargin, 0, .99) ? input.targetMargin : null,
       issues: [...commonIssues, ...(!methodValid ? ['Método de comparação não informado ou não reconhecido.'] : [])],
     },
