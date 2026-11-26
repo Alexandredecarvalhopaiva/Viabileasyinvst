@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import json
 import logging
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
@@ -12,7 +13,7 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy.exc import IntegrityError
 
-from .db import execute, one
+from .db import all_rows, execute, one
 from .security import (
     APIError,
     active_user,
@@ -241,10 +242,80 @@ def photo(request: Request):
         bytes(user["photo"]),
         media_type=user["photo_type"],
         headers={
-            "Cache-Control": "private, no-store",
+            "Cache-Control": "private, max-age=300",
             "Content-Security-Policy": "default-src 'none'; sandbox",
         },
     )
+
+
+@router.get("/account/export")
+def export_account(request: Request):
+    """Copy of the application data for this account; no password hash, session or token."""
+    with request.app.state.db.engine.connect() as conn:
+        user = active_user(conn, request)
+        studies = all_rows(
+            conn,
+            "SELECT payload,updated_at,last_opened_at FROM studies WHERE user_id=? ORDER BY updated_at DESC,id",
+            (user["id"],),
+        )
+        documents = all_rows(
+            conn,
+            """SELECT id,scope,lot_id AS "lotId",lot_name AS "lotName",title,issuer,reference,category,
+            source_url AS "sourceURL",notes,filename,size,sha256,created_at AS "createdAt"
+            FROM documents WHERE user_id=? ORDER BY created_at DESC,id""",
+            (user["id"],),
+        )
+        ledger = all_rows(
+            conn,
+            """SELECT kind,delta,balance_after AS "balanceAfter",note,created_at AS "createdAt"
+            FROM credit_ledger WHERE user_id=? ORDER BY created_at,id""",
+            (user["id"],),
+        )
+        shares = all_rows(
+            conn,
+            """SELECT id,study_id AS "studyId",created_at AS "createdAt",expires_at AS "expiresAt",
+            revoked_at AS "revokedAt",views FROM study_shares WHERE user_id=? ORDER BY created_at DESC""",
+            (user["id"],),
+        )
+        profile = public_user(conn, user)
+    return JSONResponse(
+        {
+            "format": "viabileasy-account-export",
+            "version": 1,
+            "exportedAt": now(),
+            "profile": {**profile, "createdAt": user["created_at"], "updatedAt": user["updated_at"]},
+            "studies": [
+                {
+                    **json.loads(row["payload"]),
+                    "updatedAt": row["updated_at"],
+                    "lastOpenedAt": row["last_opened_at"],
+                }
+                for row in studies
+            ],
+            "documents": documents,
+            "creditLedger": ledger,
+            "shares": shares,
+        },
+        headers={"Content-Disposition": 'attachment; filename="viabileasy-meus-dados.json"'},
+    )
+
+
+@router.delete("/account")
+def delete_account(request: Request, data: dict = Depends(body)):
+    if data.get("confirm") != "EXCLUIR":
+        raise APIError(400, "Digite EXCLUIR para confirmar a exclusão.", "CONFIRMATION_REQUIRED")
+    with request.app.state.db.transaction() as conn:
+        user = active_user(conn, request, lock=True)
+        if user["role"] == "super_admin":
+            raise APIError(
+                409, "Contas de superadministrador são removidas pelo responsável técnico.", "ADMIN_ACCOUNT"
+            )
+        # Cascades remove sessions, studies, shares, documents, wallet and ledger entries.
+        execute(conn, "DELETE FROM study_shares WHERE user_id=?", (user["id"],))
+        execute(conn, "DELETE FROM users WHERE id=?", (user["id"],))
+    response = JSONResponse({"ok": True, "authUserRemains": False, "message": "Seus dados foram excluídos."})
+    cookie(request, response, "viabileasy_session", "", 0)
+    return response
 
 
 class GoogleIdentity:

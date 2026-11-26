@@ -45,7 +45,7 @@ def test_node_hash_and_legacy_sqlite_migration(tmp_path):
         )
         assert response.status_code == 200
         assert response.json()["user"]["accountStatus"] == "approved"
-        assert client.get("/api/studies").json()["studies"][0]["lot"]["id"] == "lot-1"
+        assert client.get("/api/studies?full=1").json()["studies"][0]["lot"]["id"] == "lot-1"
         new = call(
             client,
             "/api/auth/register",
@@ -93,7 +93,8 @@ def test_backup_integrity_and_no_overwrite(system, accounts, tmp_path):
         pytest.skip("Backup PostgreSQL é validado pelo teste de migração/restauração específico.")
     target = tmp_path / "backup.sqlite"
     backup(system["app"].state.db, target)
-    assert target.stat().st_mode & 0o777 == 0o600
+    # Windows has no POSIX permission bits; the CI runner (Linux) checks 0600.
+    assert os.name == "nt" or target.stat().st_mode & 0o777 == 0o600
     with sqlite3.connect(target) as conn:
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 3

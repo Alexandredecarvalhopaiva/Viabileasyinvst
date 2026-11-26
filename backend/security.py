@@ -140,6 +140,7 @@ def public_user(conn, user):
         "googleConnected": bool(user["google_sub"]),
         "hasPassword": bool(user["password_hash"]),
         "avatar": f"/api/profile/photo?v={user['updated_at']}" if user["photo"] else user["google_photo"],
+        "hasAvatar": bool(user["photo"] or user["google_photo"]),
     }
 
 

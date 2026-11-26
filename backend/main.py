@@ -128,7 +128,8 @@ def create_app(
             if request.url.path == "/api" or request.url.path.startswith("/api/")
             else "strict-origin-when-cross-origin"
         )
-        response.headers["Cache-Control"] = "no-store"
+        # Routes such as GET /api/profile/photo choose a short private cache themselves.
+        response.headers.setdefault("Cache-Control", "no-store")
         if settings.production:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response

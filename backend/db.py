@@ -125,6 +125,19 @@ table(
     CheckConstraint("(kind='grant' AND delta>0) OR (kind='use' AND delta=-1)"),
     UniqueConstraint("user_id", "kind", "operation_key"),
 )
+table(
+    "study_shares",
+    Column("id", String, primary_key=True),
+    Column("user_id", String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("study_id", String, nullable=False),
+    Column("token_hash", String, nullable=False, unique=True),
+    Column("snapshot", Text, nullable=False),
+    Column("created_at", BigInteger, nullable=False),
+    Column("expires_at", BigInteger, nullable=False),
+    Column("revoked_at", BigInteger),
+    Column("views", Integer, nullable=False, server_default="0"),
+    Column("last_viewed_at", BigInteger),
+)
 table("schema_versions", Column("version", Integer, primary_key=True))
 
 

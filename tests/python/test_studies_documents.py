@@ -49,7 +49,7 @@ def test_studies_isolation_recents_deletion_and_admin_overview(system, accounts)
     after = c.get("/api/studies/first").json()["study"]
     assert after["scenario"] == before["scenario"] and after["updatedAt"] == before["updatedAt"]
     assert after["lastOpenedAt"] >= before["updatedAt"]
-    assert c.get("/api/studies").json()["studies"][0]["lot"]["id"] == "first"
+    assert c.get("/api/studies").json()["studies"][0]["id"] == "first"
     overview = c.get("/api/admin/overview").json()
     assert overview["totals"]["studies"] == 2
     assert len(overview["recentStudies"]) == 2

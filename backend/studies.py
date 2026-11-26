@@ -1,14 +1,61 @@
+import base64
+import binascii
 import json
 import math
 import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
 from .db import all_rows, execute, one
-from .security import APIError, active_user, body, compact, digest, finite, now, usage
+from .security import APIError, active_user, body, compact, digest, finite, now, token, usage
 
 router = APIRouter(prefix="/api", tags=["Estudos e usos"])
+RESULT_KEYS = ("residual", "residualPV", "vgv", "units", "computable", "ca", "height")
+SHARE_TTL = 30 * 86_400_000
+SAVED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T[0-9:.+Z-]{1,30}")
+
+
+def clean_meta(meta):
+    """Mirror of viabil_private.clean_meta: keep known keys, reject wrong types or sizes."""
+    if meta is None:
+        return None
+
+    def invalid():
+        raise APIError(400, "Resumo do resultado inválido.")
+
+    if not isinstance(meta, dict) or len(compact(meta)) > 4000:
+        invalid()
+    cleaned = {}
+    for key in ("engineVersion", "rulesVersion"):
+        if meta.get(key) is not None:
+            if not isinstance(meta[key], str) or not 1 <= len(meta[key]) <= 40:
+                invalid()
+            cleaned[key] = meta[key]
+    saved_at = meta.get("savedAt")
+    if saved_at is not None:
+        number = finite(saved_at) and 0 <= saved_at <= 1e14
+        if not (number or (isinstance(saved_at, str) and SAVED_AT.fullmatch(saved_at))):
+            invalid()
+        cleaned["savedAt"] = saved_at
+    if meta.get("thesis") is not None:
+        if not isinstance(meta["thesis"], str) or len(meta["thesis"]) > 300:
+            invalid()
+        cleaned["thesis"] = meta["thesis"]
+    result = meta.get("result")
+    if result is not None:
+        if not isinstance(result, dict):
+            invalid()
+        cleaned["result"] = {}
+        for key in RESULT_KEYS:
+            if key not in result:
+                continue
+            value = result[key]
+            if value is not None and (not finite(value) or abs(value) > 1e15):
+                invalid()
+            cleaned["result"][key] = value
+    return cleaned
 
 
 def study_id(value):
@@ -56,6 +103,11 @@ def study_of(identifier, data):
             not finite(lot[key]) or abs(lot[key]) > (90 if key == "lat" else 180)
         ):
             raise APIError(400, "Localização inválida.")
+    if "meta" in lot:
+        lot = {**lot}
+        meta = clean_meta(lot.pop("meta"))
+        if meta is not None:
+            lot["meta"] = meta
     if not isinstance(scenario, dict):
         raise APIError(400, "Cenário inválido.")
     cleaned = {}
@@ -133,8 +185,54 @@ def get_usage(request: Request):
         return {"usage": usage(conn, active_user(conn, request))}
 
 
+def summarize(study):
+    lot = study.get("lot") or {}
+    result = (lot.get("meta") or {}).get("result")
+    return {
+        "id": lot.get("id"),
+        "name": lot.get("name", ""),
+        "area": lot.get("area"),
+        "updatedAt": study.get("updatedAt"),
+        "lastOpenedAt": study.get("lastOpenedAt"),
+        "scenario": {"use": (study.get("scenario") or {}).get("use")},
+        "kpis": {key: result[key] for key in RESULT_KEYS if key in result}
+        if isinstance(result, dict)
+        else None,
+    }
+
+
+def activity(item):
+    return max(item["updatedAt"] or 0, item["lastOpenedAt"] or 0)
+
+
+def encode_cursor(item):
+    raw = compact([activity(item), item["updatedAt"] or 0, item["id"]]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_cursor(value):
+    if not value:
+        return None
+    try:
+        if len(value) > 300 or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            raise ValueError
+        a, u, i = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+        if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (a, u)):
+            raise ValueError
+        study_id(i)
+        return a, u, i
+    except (ValueError, TypeError, binascii.Error, APIError):
+        raise APIError(400, "Página inválida. Recarregue a lista de estudos.") from None
+
+
+def after(item, position):
+    a, u, i = position
+    updated = item["updatedAt"] or 0
+    return activity(item) < a or (activity(item) == a and (updated < u or (updated == u and item["id"] > i)))
+
+
 @router.get("/studies")
-def list_studies(request: Request):
+def list_studies(request: Request, limit: str = "50", cursor: str = "", full: str = ""):
     with request.app.state.db.engine.connect() as conn:
         user = active_user(conn, request)
         rows = all_rows(
@@ -143,7 +241,22 @@ def list_studies(request: Request):
             ORDER BY CASE WHEN updated_at>COALESCE(last_opened_at,0) THEN updated_at ELSE COALESCE(last_opened_at,0) END DESC,updated_at DESC,id ASC""",
             (user["id"],),
         )
+    if full == "1":
         return {"studies": [serialize_study(row) for row in rows]}
+    if not re.fullmatch(r"\d{1,3}", limit):
+        raise APIError(400, "Limite inválido.")
+    size, position = min(max(int(limit), 1), 100), decode_cursor(cursor)
+    items = [summarize(serialize_study(row)) for row in rows]
+    if position:
+        items = [item for item in items if after(item, position)]
+    page, more = items[:size], len(items) > size
+    return {
+        "studies": page,
+        "hasMore": more,
+        "nextCursor": encode_cursor(page[-1]) if more and page else None,
+        "total": len(rows),
+        "format": "summary",
+    }
 
 
 @router.get("/studies/{identifier}")
@@ -250,4 +363,120 @@ def delete_study(identifier: str, request: Request):
             "DELETE FROM documents WHERE user_id=? AND scope='lot' AND lot_id=?",
             (user["id"], identifier),
         )
+        execute(conn, "DELETE FROM study_shares WHERE user_id=? AND study_id=?", (user["id"], identifier))
     return {"ok": True}
+
+
+def share_json(row):
+    stamp = now()
+    status = "revoked" if row["revoked_at"] else "expired" if row["expires_at"] <= stamp else "active"
+    return {
+        "id": row["id"],
+        "studyId": row["study_id"],
+        "createdAt": row["created_at"],
+        "expiresAt": row["expires_at"],
+        "revokedAt": row["revoked_at"],
+        "views": row["views"],
+        "lastViewedAt": row["last_viewed_at"],
+        "status": status,
+    }
+
+
+def own_study(conn, user, identifier):
+    row = one(conn, "SELECT * FROM studies WHERE user_id=? AND id=?", (user["id"], study_id(identifier)))
+    if not row:
+        raise APIError(404, "Estudo não encontrado na sua conta.")
+    return row
+
+
+@router.post("/studies/{identifier}/share", status_code=201)
+def create_share(identifier: str, request: Request, data: dict = Depends(body)):
+    with request.app.state.db.transaction() as conn:
+        user = active_user(conn, request, lock=True)
+        row = own_study(conn, user, identifier)
+        stamp = now()
+        active = one(
+            conn,
+            """SELECT COUNT(*) AS count FROM study_shares
+            WHERE user_id=? AND study_id=? AND revoked_at IS NULL AND expires_at>?""",
+            (user["id"], identifier, stamp),
+        )["count"]
+        if active >= 20:
+            raise APIError(409, "Este estudo já tem 20 links ativos. Revogue algum antes de criar outro.")
+        payload = json.loads(row["payload"])
+        # Frozen public copy: no draft, lookup context, owner id or e-mail. Only the token hash is stored.
+        snapshot = {
+            "lot": payload.get("lot"),
+            "scenario": payload.get("scenario"),
+            "polygon": payload.get("polygon"),
+            "studyUpdatedAt": row["updated_at"],
+        }
+        secret, share_id = token(), str(uuid4())
+        execute(
+            conn,
+            """INSERT INTO study_shares(id,user_id,study_id,token_hash,snapshot,created_at,expires_at,views)
+            VALUES(?,?,?,?,?,?,?,0)""",
+            (share_id, user["id"], identifier, digest(secret), compact(snapshot), stamp, stamp + SHARE_TTL),
+        )
+        share = one(conn, "SELECT * FROM study_shares WHERE id=?", (share_id,))
+    origin = request.app.state.settings.app_url
+    return {"share": share_json(share), "token": secret, "url": f"{origin}/share.html#t={secret}"}
+
+
+@router.get("/studies/{identifier}/shares")
+def list_shares(identifier: str, request: Request):
+    with request.app.state.db.engine.connect() as conn:
+        user = active_user(conn, request)
+        own_study(conn, user, identifier)
+        rows = all_rows(
+            conn,
+            "SELECT * FROM study_shares WHERE user_id=? AND study_id=? ORDER BY created_at DESC,id LIMIT 50",
+            (user["id"], identifier),
+        )
+        return {"shares": [share_json(row) for row in rows]}
+
+
+@router.delete("/studies/{identifier}/share/{share_id}")
+def revoke_share(identifier: str, share_id: str, request: Request):
+    share_id = share_id.lower()
+    with request.app.state.db.transaction() as conn:
+        user = active_user(conn, request, lock=True)
+        own_study(conn, user, identifier)
+        revoked = execute(
+            conn,
+            """UPDATE study_shares SET revoked_at=?,snapshot=? WHERE id=? AND user_id=? AND study_id=?
+            AND revoked_at IS NULL""",
+            (now(), "{}", share_id, user["id"], identifier),
+        )
+        if not revoked.rowcount:
+            raise APIError(404, "Link não encontrado ou já revogado.")
+        return {
+            "ok": True,
+            "share": share_json(one(conn, "SELECT * FROM study_shares WHERE id=?", (share_id,))),
+        }
+
+
+@router.get("/share/{secret}")
+def public_share(secret: str, request: Request):
+    missing = APIError(404, "Este link expirou, foi revogado ou não existe.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", secret):
+        raise missing
+    with request.app.state.db.transaction() as conn:
+        stamp = now()
+        row = one(
+            conn,
+            "SELECT * FROM study_shares WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?",
+            (digest(secret), stamp),
+        )
+        if not row:
+            raise missing
+        execute(conn, "UPDATE study_shares SET views=views+1,last_viewed_at=? WHERE id=?", (stamp, row["id"]))
+    return JSONResponse(
+        {
+            "report": json.loads(row["snapshot"]),
+            "createdAt": row["created_at"],
+            "expiresAt": row["expires_at"],
+            "views": row["views"] + 1,
+        },
+        headers={"X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"},
+    )

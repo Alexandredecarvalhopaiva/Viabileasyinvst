@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Estudo de potencial · ViabilEasy</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #f7f6f2; --surface: #fff; --text: #0b1220; --muted: #475467; --brand: #0e6b63; --line: #e4e2da;
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 400 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+  .page { max-width: 880px; margin: 0 auto; padding: 32px 16px 48px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+  .wordmark { font-weight: 700; letter-spacing: -.02em; color: var(--text); text-decoration: none; font-size: 18px; }
+  .wordmark span { color: var(--brand); }
+  .badge { font: 500 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; background: var(--surface); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .card + .card { margin-top: 16px; }
+  .label { font: 500 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  h1 { font-size: clamp(24px, 4.5vw, 34px); line-height: 1.15; letter-spacing: -.025em; margin: 0 0 10px; font-weight: 650; }
+  .meta { color: var(--muted); margin: 0; }
+  .broker { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .broker b { font-weight: 600; }
+  .broker span { color: var(--muted); font-size: 14px; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+  .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .kpi dt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .kpi dd { margin: 0; font: 500 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+  .kpi.main dd { color: var(--brand); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 0; }
+  .facts dt { font-size: 13px; color: var(--muted); }
+  .facts dd { margin: 2px 0 0; font-weight: 500; }
+  .notice { color: var(--muted); font-size: 14px; }
+  .state { text-align: center; padding: 56px 28px; }
+  .state h1 { font-size: 24px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  footer p { margin: 0 0 8px; }
+  @media (max-width: 560px) { .page { padding-top: 20px; } .card { padding: 20px; border-radius: 14px; } }
+  @media print { body { background: #fff; } .card { border-color: #ccc; } .badge { display: none; } }
+</style>
+</head>
+<body>
+<main class="page" id="share-root" aria-live="polite">
+  <div class="top"><a class="wordmark" href="/">Viabil<span>Easy</span></a><span class="badge">Somente leitura</span></div>
+  <section class="card state"><p class="label">Carregando</p><h1>Abrindo o estudo compartilhado…</h1></section>
+</main>
+<script src="/share.js" defer></script>
+</body>
+</html>

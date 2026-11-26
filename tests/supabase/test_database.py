@@ -120,9 +120,11 @@ def study(identifier="lot1", width=12):
 
 def test_grants_and_reapply(database):
     with psycopg.connect(database) as conn:
-        conn.execute(MIGRATION.read_text(), prepare=False)
+        # Re-applying every migration in order must be idempotent and keep the latest definitions.
+        for migration in sorted((ROOT / "supabase/migrations").glob("*.sql")):
+            conn.execute(migration.read_text(), prepare=False)
         conn.execute("set local role anon")
-        assert conn.execute("select public.viabil_ready()").fetchone()[0] == {"status": "ready"}
+        assert conn.execute("select public.viabil_ready()").fetchone()[0]["status"] == "ready"
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("select public.viabil_api('session')")
     for sql in [
@@ -208,7 +210,7 @@ def test_study_isolation_validation_and_delete(database):
     for op in ["study", "open-study", "delete-study"]:
         assert call(database, stranger, op, {"id": "lot1"})["status"] == 404
     assert call(database, owner, "open-study", {"id": "lot1"})["lastOpenedAt"] > 0
-    assert call(database, owner, "delete-study", {"id": "lot1"}) == {"ok": True}
+    assert call(database, owner, "delete-study", {"id": "lot1"})["ok"] is True
     assert call(database, owner, "studies")["studies"] == []
 
 
@@ -242,7 +244,7 @@ def test_private_pdfs_library_and_duplicate_rules(database):
     assert call(database, stranger, "documents")["documents"][0]["id"] == library["id"]
     assert "pdf" in call(database, stranger, "file", {"id": library["id"]})
     assert call(database, stranger, "delete-document", {"id": library["id"]})["status"] == 404
-    assert call(database, owner, "delete-study", {"id": "lot1"}) == {"ok": True}
+    assert call(database, owner, "delete-study", {"id": "lot1"})["ok"] is True
     assert call(database, owner, "file", {"id": doc["id"]})["status"] == 404
     assert "pdf" in call(database, owner, "file", {"id": library["id"]})
 
