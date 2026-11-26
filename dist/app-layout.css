@@ -31,9 +31,12 @@
 .studio-canvas-wrap>#building-capacity-header{order:3}
 @media (max-width:599px){.studio-instruction{display:none!important}.studio-top,.studio-bottom{position:static!important;padding:var(--c-s2) var(--c-s3)!important;background:var(--c-surface)}}
 
-/* Logo: original ViabilEasy idea redrawn (bars on the lot, "Viabil" ink + "Easy" Atlântico). */
-.ve-logo{gap:10px;font:700 20px/1 var(--font-sans);letter-spacing:-.03em;color:var(--c-ink)}
-.ve-logo b{font-weight:700;color:var(--c-atlantico)}
+/* Logo "Skyline": three round-topped towers on a curved horizon; "viabil" ink + "easy" Atlântico, lowercase. */
+.ve-logo{gap:10px;font:500 21px/1 var(--font-sans);letter-spacing:-.035em;color:var(--c-ink)}
+.ve-logo b{font-weight:500;color:var(--c-atlantico)}
+:root{--c-logo-teal:#2bb5a0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c-logo-teal:#8fe0d2}}
+:root[data-theme="dark"]{--c-logo-teal:#8fe0d2}
 .ve-logo svg{width:30px;height:30px}
 .report-letterhead .ve-logo{font-size:22px}.report-letterhead .ve-logo svg{width:34px;height:34px}
 /* The top bar repeats the logo only when the sidebar is hidden (same rule as mobileQuery in app.js). */
