@@ -8,7 +8,9 @@
   const initialAccountState = JSON.stringify(state);
   const initialLots = JSON.stringify(lots);
   let user = null, config = {googleOnly:false,registrationMode:'admin',passwordRecovery:false}, screen = 'login', resetToken = '', sentEmail = '', busy = false, timer, requestedPage = null, returnFocus = null;
-  const avatar = (u, large = false) => `<span class="account-avatar${large ? ' large' : ''}">${u.avatar ? `<img src="${escape(u.avatar)}" alt="" referrerpolicy="no-referrer">` : escape(u.name.trim().split(/\s+/).slice(0,2).map(n => n[0]).join('').toUpperCase())}</span>`;
+  // The session carries only a short photo URL (or hasAvatar); the image comes from GET /api/profile/photo.
+  const photoURL = u => u.avatar || (u.hasAvatar ? '/api/profile/photo' : '');
+  const avatar = (u, large = false) => `<span class="account-avatar${large ? ' large' : ''}">${photoURL(u) ? `<img src="${escape(photoURL(u))}" alt="" referrerpolicy="no-referrer">` : escape(u.name.trim().split(/\s+/).slice(0,2).map(n => n[0]).join('').toUpperCase())}</span>`;
   const message = (target, text, good = false) => {
     const node = target.querySelector('[data-auth-message]');
     if (!node) return;
@@ -152,8 +154,8 @@
     user = account;
     resetWorkspace();
     window.ViabilUsage?.set(user.usage,user.id);
-    const data = await request('/api/studies');
-    restoreParcelStudies(data.studies);
+    // restoreParcelStudies/selectLot still need complete entries (geometry, scenario, context).
+    restoreParcelStudies(await loadAllStudies());
     state.page = requestedPage || (user.role === 'super_admin' ? 'admin' : 'overview'); requestedPage = null;
     publicSite.hidden = true;
     root.hidden = true;
@@ -167,7 +169,7 @@
     if (!requireLogin(null, 'acessar seu perfil')) return;
     if (menuOpen) setMenu(false, false);
     closeModal();
-    profile.innerHTML = `<div class="account-dialog-header"><div><span class="auth-kicker">SUA CONTA</span><h2 id="account-title">Meu perfil</h2><span class="account-badge">${user.role === 'super_admin' ? 'Superadministrador' : 'Usuário'}</span></div><button type="button" class="account-close" data-profile-close aria-label="Fechar perfil">×</button></div><div class="account-photo-row">${avatar(user, true)}<div><strong>Sua foto, seu espaço.</strong><p>Escolha uma imagem para o seu perfil.</p><div class="account-photo-actions"><button type="button" data-photo-pick>Escolher foto</button><button type="button" data-photo-camera class="account-camera">Usar câmera</button><button type="button" data-photo-remove ${!user.avatar ? 'disabled' : ''}>Remover</button></div></div></div><input type="file" id="account-photo-file" accept="image/jpeg,image/png,image/webp" hidden><input type="file" id="account-photo-camera" accept="image/*" capture="user" hidden><p class="auth-hint">PNG, JPEG ou WebP, até 5 MB. A foto será ajustada ao centro.</p><form id="profile-form"><label class="auth-field" for="profile-name">Seu nome<input id="profile-name" name="name" autocomplete="name" value="${escape(user.name)}" minlength="2" maxlength="100" required></label><label class="auth-field" for="profile-email">E-mail da conta<input id="profile-email" value="${escape(user.email)}" readonly type="email"></label><button type="submit" class="auth-primary">Salvar alterações<span aria-hidden="true">✓</span></button></form><p data-auth-message class="auth-message" role="status" hidden></p><div class="account-security"><h3>Usos da ferramenta</h3><p class="usage-profile-note">${user.role==='super_admin'?'Superadministrador: uso sem limite.':`${user.usage?.balance||0} usos disponíveis · ${user.usage?.used||0} análises consumidas. O superadministrador gerencia suas liberações.`}</p><h3>Acesso e segurança</h3>${config.googleEnabled ? `<div class="account-security-row"><div><strong>${user.googleConnected ? 'Google conectado' : 'Entrar com Google'}</strong><p>${user.googleConnected ? (config.googleOnly ? 'Seu acesso é feito com esta conta Google.' : 'Você também pode acessar com sua conta Google.') : 'Conecte a conta Google que usa este mesmo e-mail.'}</p></div>${user.googleConnected ? '<span class="account-badge">Conectado</span>' : config.googleEnabled ? '<button type="button" class="account-outline" data-google-link>Conectar</button>' : '<span class="account-badge" data-status="unavailable">Indisponível</span>'}</div>` : '<p class="auth-hint">Seu acesso é feito com e-mail e senha.</p>'}${config.googleOnly || config.passwordRecovery === false ? `<p class="auth-hint">${config.googleOnly ? 'Seu acesso e sua senha são gerenciados pela sua conta Google.' : 'Para recuperar sua senha, fale com o administrador.'}</p>` : `<div class="account-security-row"><div><strong>${user.hasPassword ? 'Redefinir senha' : 'Criar uma senha'}</strong><p>Enviaremos um link para o e-mail da sua conta.</p></div><button type="button" class="account-outline" data-profile-reset>Enviar link</button></div>`}</div><button type="button" class="account-logout" data-auth-logout>Sair da conta <span aria-hidden="true">↗</span></button>`;
+    profile.innerHTML = `<div class="account-dialog-header"><div><span class="auth-kicker">SUA CONTA</span><h2 id="account-title">Meu perfil</h2><span class="account-badge">${user.role === 'super_admin' ? 'Superadministrador' : 'Usuário'}</span></div><button type="button" class="account-close" data-profile-close aria-label="Fechar perfil">×</button></div><div class="account-photo-row">${avatar(user, true)}<div><strong>Sua foto, seu espaço.</strong><p>Escolha uma imagem para o seu perfil.</p><div class="account-photo-actions"><button type="button" data-photo-pick>Escolher foto</button><button type="button" data-photo-camera class="account-camera">Usar câmera</button><button type="button" data-photo-remove ${!photoURL(user) ? 'disabled' : ''}>Remover</button></div></div></div><input type="file" id="account-photo-file" accept="image/jpeg,image/png,image/webp" hidden><input type="file" id="account-photo-camera" accept="image/*" capture="user" hidden><p class="auth-hint">PNG, JPEG ou WebP, até 5 MB. A foto será ajustada ao centro.</p><form id="profile-form"><label class="auth-field" for="profile-name">Seu nome<input id="profile-name" name="name" autocomplete="name" value="${escape(user.name)}" minlength="2" maxlength="100" required></label><label class="auth-field" for="profile-email">E-mail da conta<input id="profile-email" value="${escape(user.email)}" readonly type="email"></label><button type="submit" class="auth-primary">Salvar alterações<span aria-hidden="true">✓</span></button></form><p data-auth-message class="auth-message" role="status" hidden></p><div class="account-security"><h3>Usos da ferramenta</h3><p class="usage-profile-note">${user.role==='super_admin'?'Superadministrador: uso sem limite.':`${user.usage?.balance||0} usos disponíveis · ${user.usage?.used||0} análises consumidas. O superadministrador gerencia suas liberações.`}</p><h3>Acesso e segurança</h3>${config.googleEnabled ? `<div class="account-security-row"><div><strong>${user.googleConnected ? 'Google conectado' : 'Entrar com Google'}</strong><p>${user.googleConnected ? (config.googleOnly ? 'Seu acesso é feito com esta conta Google.' : 'Você também pode acessar com sua conta Google.') : 'Conecte a conta Google que usa este mesmo e-mail.'}</p></div>${user.googleConnected ? '<span class="account-badge">Conectado</span>' : config.googleEnabled ? '<button type="button" class="account-outline" data-google-link>Conectar</button>' : '<span class="account-badge" data-status="unavailable">Indisponível</span>'}</div>` : '<p class="auth-hint">Seu acesso é feito com e-mail e senha.</p>'}${config.googleOnly || config.passwordRecovery === false ? `<p class="auth-hint">${config.googleOnly ? 'Seu acesso e sua senha são gerenciados pela sua conta Google.' : 'Para recuperar sua senha, fale com o administrador.'}</p>` : `<div class="account-security-row"><div><strong>${user.hasPassword ? 'Redefinir senha' : 'Criar uma senha'}</strong><p>Enviaremos um link para o e-mail da sua conta.</p></div><button type="button" class="account-outline" data-profile-reset>Enviar link</button></div>`}</div><div class="account-security"><h3>Seus dados</h3><div class="account-security-row"><div><strong>Baixar meus dados</strong><p>Arquivo JSON com perfil, estudos e dados dos documentos.</p></div><button type="button" class="account-outline" data-account-export>Baixar</button></div><div class="account-security-row"><div><strong>Excluir minha conta</strong><p>Apaga perfil, estudos, links e documentos. Não pode ser desfeito.</p></div><button type="button" class="account-outline" data-account-delete>Excluir</button></div></div><button type="button" class="account-logout" data-auth-logout>Sair da conta <span aria-hidden="true">↗</span></button>`;
     if (!profile.open) profile.showModal();
   }
   async function uploadPhoto(file) {
@@ -270,6 +272,21 @@
         await request('/api/auth/forgot-password', 'POST', { email: user.email });
         message(profile, 'Solicitação recebida. Confira seu e-mail para criar uma nova senha.', true);
       }
+      if (button.hasAttribute('data-account-export')) {
+        const data = await request('/api/account/export');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
+        link.download = 'viabileasy-meus-dados.json'; document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        message(profile, 'Arquivo com seus dados gerado.', true);
+      }
+      if (button.hasAttribute('data-account-delete')) {
+        const typed = prompt('Esta ação apaga seu perfil, estudos, links e documentos e não pode ser desfeita. Digite EXCLUIR para confirmar.');
+        if (typed === 'EXCLUIR') {
+          await request('/api/account', 'DELETE', { confirm: 'EXCLUIR' });
+          profile.close(); user = null; showPublic('Seus dados foram excluídos. O administrador concluirá a remoção do seu acesso.');
+        } else if (typed !== null) message(profile, 'Exclusão cancelada: digite EXCLUIR, em maiúsculas.');
+      }
       if (button.hasAttribute('data-auth-logout')) {
         await request('/api/auth/logout', 'POST', {});
         user = null; showPublic();
@@ -312,8 +329,31 @@
       else { const changed=session.user.role!==user.role; user=session.user; syncProfile(); if(changed){if(state.page==='admin'&&user.role!=='super_admin')state.page='overview';render();} }
     } catch {}
   });
+  // Legacy format on demand: every study with its complete payload (GET /api/studies?full=1).
+  async function loadAllStudies() {
+    return (await request('/api/studies?full=1')).studies || [];
+  }
+  // Lightweight list: {studies:[{id,name,area,updatedAt,lastOpenedAt,scenario:{use},kpis}], hasMore, nextCursor}.
+  async function listStudies({limit = 50, cursor = null} = {}) {
+    const query = new URLSearchParams({limit: String(limit), ...(cursor ? {cursor} : {})});
+    return request('/api/studies?' + query);
+  }
+  async function openStudy(id) {
+    if (!user) { gate(); throw Error('Entre na sua conta para abrir o estudo.'); }
+    const accountId = user.id;
+    const {study} = await request('/api/studies/' + encodeURIComponent(id));
+    if (user?.id !== accountId) throw Error('A sessão mudou. Entre novamente.');
+    return study;
+  }
   window.ViabilAuth = {
     openProfile,
+    loadAllStudies,
+    listStudies,
+    openStudy,
+    // Read-only link: {share:{id,status,expiresAt,views,...}, token, url}. The URL is shown only once.
+    shareStudy: id => request('/api/studies/' + encodeURIComponent(id) + '/share', 'POST', {}),
+    listShares: id => request('/api/studies/' + encodeURIComponent(id) + '/shares').then(data => data.shares),
+    revokeShare: (id, shareId) => request('/api/studies/' + encodeURIComponent(id) + '/share/' + encodeURIComponent(shareId), 'DELETE'),
     requireLogin,
     isSuperAdmin: () => user?.role === 'super_admin' && user?.accountStatus === 'approved',
     accountId: () => user?.id,
