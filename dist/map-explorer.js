@@ -11,16 +11,28 @@ function isMapExplorer(){return ['relief','terrain'].includes(locationPicker?.vi
 function updateMapViewButtons(){const p=locationPicker;if(!p)return;$$('[data-picker-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pickerView===p.view)));$('#picker-imagery-note').textContent=mapExplorerViews[p.view].help;$('#picker-camera').hidden=!isMapExplorer();$('#picker-camera').classList.toggle('is-relief',p.view==='relief')}
 function closeMapExplorer(){const p=locationPicker;if(!p?.gl)return;const map=p.gl;p.gl=null;clearTimeout(p.glTimeout);map.remove();$('#location-explorer-map').hidden=true;$('#location-picker-map').hidden=false;p.moving=false}
 let mapLibraryLoad = null, mapExplorerIntent = 0;
+function loadMapExplorerStyles(){
+ // Carregado sob demanda junto do JS; @import mantém o CSS na camada "vendor" já declarada em legacy.css.
+ if(document.querySelector('style[data-maplibre-css]'))return Promise.resolve();
+ return new Promise(resolve=>{
+  const style=document.createElement('style');style.dataset.maplibreCss='';
+  style.textContent='@import url("./vendor/maplibre/maplibre-gl.css") layer(vendor);';
+  const done=()=>{clearTimeout(timeout);resolve()};const timeout=setTimeout(done,15000);
+  style.onload=done;style.onerror=done;
+  document.head.append(style);
+ });
+}
 function loadMapExplorerLibrary(){
- if(window.maplibregl)return Promise.resolve();
+ if(window.maplibregl)return loadMapExplorerStyles();
  if(mapLibraryLoad)return mapLibraryLoad;
- mapLibraryLoad=new Promise((resolve,reject)=>{
+ const script=new Promise((resolve,reject)=>{
   const script=document.createElement('script');script.src='./vendor/maplibre/maplibre-gl.js';script.async=true;
   const timeout=setTimeout(()=>{script.remove();mapLibraryLoad=null;reject(new Error('Tempo esgotado ao preparar o relevo.'));},15000);
   script.onload=()=>{clearTimeout(timeout);resolve()};
   script.onerror=()=>{clearTimeout(timeout);script.remove();mapLibraryLoad=null;reject(new Error('Não foi possível carregar o relevo.'))};
   document.head.append(script);
  });
+ mapLibraryLoad=Promise.all([script,loadMapExplorerStyles()]).then(()=>{});
  return mapLibraryLoad;
 }
 async function openMapExplorer(view){

@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { floorPose, assemblySpread } from './assembly.js';
 import { createHouse } from './house.js';
 import { createFlats } from './flats.js';
+import { COTA, clayTone } from './palette.js';
 
 const CONCRETE = 0xeee5d6;
 const NAVY = 0x243e49;
@@ -18,7 +19,7 @@ export function createBuilding(scenario) {
   const edgeGeometry = new THREE.EdgesGeometry(geometry);
   const foliageGeometry = new THREE.IcosahedronGeometry(1, 0);
   const materials = new Map();
-  const edges = new THREE.LineBasicMaterial({ color: 0x6b6457, transparent: true, opacity: 0.16 });
+  const edges = new THREE.LineBasicMaterial({ color: COTA.lineStrong, transparent: true, opacity: 0.2 });
   const width = scenario.footprint.width;
   const depth = scenario.footprint.depth;
   const floorHeight = scenario.floorHeight;
@@ -34,15 +35,17 @@ export function createBuilding(scenario) {
   };
   const style = styles[scenario.id] || styles.residential;
 
-  function material(color, kind = 'wall') {
+  function material(authored, kind = 'wall') {
+    // Maquete em argila: a cor autoral só define o tom claro/escuro equivalente.
+    const color = clayTone(authored, kind);
     const key = `${color}-${kind}`;
     if (materials.has(key)) return materials.get(key);
     const value = new THREE.MeshPhysicalMaterial({
-      color, roughness: kind === 'glass' ? .16 : kind === 'metal' ? .38 : .72,
-      clearcoat: kind === 'glass' ? .8 : .08,
-      clearcoatRoughness: .18,
-      metalness: kind === 'glass' ? .24 : kind === 'metal' ? .35 : .015,
-      transparent: true, opacity: kind === 'glass' ? .94 : 1,
+      color, roughness: kind === 'glass' ? .22 : kind === 'metal' ? .55 : .86,
+      clearcoat: kind === 'glass' ? .5 : 0,
+      clearcoatRoughness: .2,
+      metalness: kind === 'glass' ? .12 : kind === 'metal' ? .1 : 0,
+      transparent: true, opacity: kind === 'glass' ? .86 : 1,
     });
     value.userData = { baseColor: color, baseOpacity: value.opacity, kind };
     materials.set(key, value);
@@ -237,7 +240,7 @@ export function createBuilding(scenario) {
     materials.forEach(value => {
       const info = value.userData;
       value.wireframe = technical && !['slab', 'landscape'].includes(info.kind);
-      value.color.setHex(technical ? (info.kind === 'slab' ? 0xdce9ed : 0x5589a5) : info.baseColor);
+      value.color.setHex(technical ? (info.kind === 'slab' ? COTA.brandSoft : COTA.brand) : info.baseColor);
       const modeOpacity = technical ? (info.kind === 'slab' ? .34 : .28)
         : transparent ? (info.kind === 'slab' ? .67 : .35) : info.baseOpacity;
       value.opacity = modeOpacity * opacity;

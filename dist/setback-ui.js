@@ -1,6 +1,6 @@
 function setbackStatus(rule){return {conditional:'Regra documental · enquadramento informado',document:'Documento informado · não validado',pending:'Enquadramento pendente',demonstration:'Premissa de demonstração'}[rule.status]||'Pendente'}
 function setbackSummary(rule=calc().setbackRule){const v=rule.top.values;return `${rule.resolved?'Recuos do último pavimento':'Prévia demonstrativa'}: frente ${number(v.front,2)} m · laterais ${number(v.side,2)} m · fundos ${number(v.back,2)} m.`}
-function setbackSource(rule){return rule.source?`<p class="setback-source">Base: ${rule.source.url?`<a href="${esc(rule.source.url)}" target="_blank" rel="noopener noreferrer">${esc(rule.source.title)}</a>`:esc(rule.source.title)}${rule.catalog?' · '+esc(rule.catalog.pages):''}</p>`:''}
+function setbackSource(rule){return rule.source?`<p class="setback-source">Base: ${rule.source.url?`<a href="${esc(safeUrl(rule.source.url))}" target="_blank" rel="noopener noreferrer">${esc(rule.source.title)}</a>`:esc(rule.source.title)}${rule.catalog?' · '+esc(rule.catalog.pages):''}</p>`:''}
 function setbackRulesForm(){
  const context=state.lot.urbanContext||{},g=getLotGeometry(),mode=context.mode||'catalog',rule=calc().setbackRule;
  const selected=(a,b)=>a===b?'selected':'';

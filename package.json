@@ -31,5 +31,10 @@
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "clipper-lib": "6.4.2",
+    "proj4": "2.12.1",
+    "terser": "5.51.4"
   }
 }

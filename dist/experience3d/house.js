@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { constructionPose } from './construction.js';
+import { COTA } from './palette.js';
 
 /** A hollow architectural model, in metres. Glazing sits in actual wall openings. */
 export function createHouse(scenario) {
@@ -24,11 +25,11 @@ export function createHouse(scenario) {
     canvas.width = canvas.height = 128;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.fillStyle = wood ? '#b28a60' : '#d4cfc4';
+    ctx.fillStyle = wood ? '#efece4' : '#f4f2ec';
     ctx.fillRect(0, 0, 128, 128);
     for (let n = 0; n < 600; n++) {
       const x = (n * 73.31) % 128, y = (n * 37.79) % 128;
-      ctx.fillStyle = n % 2 ? '#ffffff12' : '#30281b12';
+      ctx.fillStyle = n % 2 ? '#ffffff14' : '#5c564a10';
       ctx.fillRect(x, y, wood ? .7 : 1.4, wood ? 12 + n % 40 : 1.4);
     }
     const texture = new THREE.CanvasTexture(canvas);
@@ -40,25 +41,26 @@ export function createHouse(scenario) {
   }
   const woodMap = grain(true), stoneMap = grain(false);
   const palette = {
-    plaster: [0xf2eee4, .82], concrete: [0xc9c2b5, .91], stone: [0xc5bca9, .9],
-    wood: [0xc69560, .65], frame: [0x343b38, .32], glass: [0x547b7b, .16],
-    floor: [0xe5d9c3, .72], leaf: [0x65794e, .95], leafLight: [0x87996b, .95],
-    soil: [0x4c4a36, 1], grass: [0x889975, 1], fabric: [0xe5ddca, 1],
-    dark: [0x454740, .6], light: [0xffe4ad, .5], water: [0x759c99, .22],
+    // Maquete em argila (identidade Cota): volumes claros, sombras pela própria luz.
+    plaster: [COTA.clayTop, .88], concrete: [COTA.clay, .92], stone: [0xdcd8cc, .92],
+    wood: [COTA.clayShadow, .82], frame: [COTA.clayDeep, .55], glass: [COTA.glass, .2],
+    floor: [0xefece4, .8], leaf: [COTA.leafDeep, .95], leafLight: [COTA.leaf, .95],
+    soil: [COTA.clayShadow, 1], grass: [0xd3e5e1, 1], fabric: [COTA.clayTop, 1],
+    dark: [COTA.clayDeep, .7], light: [0xfbf6ea, .5], water: [0xc4dad6, .22],
   };
   function mat(kind) {
     if (!materials.has(kind)) {
       const [color, roughness] = palette[kind];
       const value = new THREE.MeshPhysicalMaterial({ color, roughness,
-        metalness: kind === 'frame' ? .65 : 0,
-        transparent: kind === 'glass', opacity: kind === 'glass' ? .62 : 1,
+        metalness: kind === 'frame' ? .15 : 0,
+        transparent: kind === 'glass', opacity: kind === 'glass' ? .55 : 1,
         depthWrite: kind !== 'glass',
         clearcoat: kind === 'glass' || kind === 'water' ? 1 : 0,
         clearcoatRoughness: .12, envMapIntensity: kind === 'glass' ? .45 : .25,
         side: kind === 'glass' ? THREE.DoubleSide : THREE.FrontSide,
         map: kind === 'wood' ? woodMap : ['concrete', 'stone'].includes(kind) ? stoneMap : null,
       });
-      if (kind === 'light') { value.emissive.setHex(0xffd697); value.emissiveIntensity = .6; }
+      if (kind === 'light') { value.emissive.setHex(0xf4ead6); value.emissiveIntensity = .35; }
       value.userData = { color, opacity: value.opacity, kind };
       materials.set(kind, value);
     }
@@ -85,7 +87,7 @@ export function createHouse(scenario) {
     [-9, .035, -8], [9, .035, -8], [9, .035, 8], [-9, .035, 8], [-9, .035, -8],
   ].map(p => new THREE.Vector3(...p)));
   resources.add(lineGeo);
-  const outlineMat = new THREE.LineDashedMaterial({ color: 0x428572, dashSize: .5, gapSize: .3 });
+  const outlineMat = new THREE.LineDashedMaterial({ color: COTA.brand, dashSize: .5, gapSize: .3 });
   resources.add(outlineMat);
   const outline = new THREE.Line(lineGeo, outlineMat);
   outline.computeLineDistances();
@@ -264,7 +266,7 @@ export function createHouse(scenario) {
     if (values.transparent !== undefined) transparent = values.transparent;
     materials.forEach(value => {
       const info = value.userData;
-      value.color.setHex(technical ? 0x739c96 : info.color);
+      value.color.setHex(technical ? COTA.brand : info.color);
       value.wireframe = technical && !['grass', 'leaf', 'leafLight', 'fabric'].includes(info.kind);
       value.opacity = opacity * (technical ? .40 : transparent ? Math.min(.28, info.opacity) : info.opacity);
       const blended = value.opacity < 1;
@@ -290,7 +292,7 @@ export function createHouse(scenario) {
     setHighlight(kind) {
       materials.forEach((value, key) => {
         if (key === 'light') return;
-        value.emissive.setHex(key === kind ? 0x9e8a4f : 0x000000);
+        value.emissive.setHex(key === kind ? COTA.brand : 0x000000);
         value.emissiveIntensity = key === kind ? .35 : 0;
       });
     },

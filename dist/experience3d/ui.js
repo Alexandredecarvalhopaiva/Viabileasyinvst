@@ -1,6 +1,9 @@
+import '../ui-html.js';
+
+// Escape compartilhado com o app clássico (dist/ui-html.js define globalThis.escapeHTML).
+const escape = globalThis.escapeHTML;
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const format = value => number.format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
 function icon(name) {
@@ -30,28 +33,28 @@ function icon(name) {
 }
 
 function thumbnail(id) {
-  const base = '<path d="m7 54 37-19 36 19-37 20Z" fill="#dce8e2"/><path d="m12 55 31-15 31 15-31 15Z" fill="none" stroke="#a2bcb0" stroke-dasharray="2 2"/>';
-  const block = (x, y, width, depth, height, color = '#4d9c89', light = '#c4e5d8') => {
+  const base = '<path d="m7 54 37-19 36 19-37 20Z" fill="#e3f0ee" stroke="#0e6b63" stroke-width=".7"/><path d="m12 55 31-15 31 15-31 15Z" fill="none" stroke="#f97316" stroke-width=".7" stroke-dasharray="2 2"/>';
+  const block = (x, y, width, depth, height, color = '#e9e6dd', light = '#f4f2ec') => {
     const bottom = y + height;
     const frontX = x + width;
     const rightX = frontX + depth;
     const middleY = y + width * 0.46;
     const rightY = middleY - depth * 0.46;
-    return `<path d="M${x} ${y}v${height}l${width} ${width * .46}V${middleY}Z" fill="${color}"/><path d="M${frontX} ${middleY}v${height}l${depth} ${-depth * .46}V${rightY}Z" fill="#28635f"/><path d="M${x} ${y}l${depth} ${-depth * .46} ${width} ${width * .46}-${depth} ${depth * .46}Z" fill="${light}"/><path d="M${x} ${bottom}l${width} ${width * .46} ${depth} ${-depth * .46}" fill="none" stroke="#234e50" stroke-width=".6"/>`;
+    return `<path d="M${x} ${y}v${height}l${width} ${width * .46}V${middleY}Z" fill="${color}"/><path d="M${frontX} ${middleY}v${height}l${depth} ${-depth * .46}V${rightY}Z" fill="#c9c5b8"/><path d="M${x} ${y}l${depth} ${-depth * .46} ${width} ${width * .46}-${depth} ${depth * .46}Z" fill="${light}"/><path d="M${x} ${bottom}l${width} ${width * .46} ${depth} ${-depth * .46}" fill="none" stroke="#8e8b80" stroke-width=".6"/>`;
   };
   let volume;
   if (id === 'house') {
-    volume = block(20, 40, 26, 19, 16) + block(35, 29, 15, 13, 14, '#7db5a0', '#e4f0e9') + '<path d="m24 47 17 8v9l-17-8Z" fill="#a4ccd0"/><path d="m51 46 8-4v11l-8 4Z" fill="#b8dcda"/>';
+    volume = block(20, 40, 26, 19, 16) + block(35, 29, 15, 13, 14) + '<path d="m24 47 17 8v9l-17-8Z" fill="#9ea6a8"/><path d="m51 46 8-4v11l-8 4Z" fill="#b9c0c1"/>';
   } else if (id === 'commercial') {
-    volume = block(20, 27, 26, 23, 31, '#91bdc3', '#deeeec') + '<g fill="none" stroke="#e3f2f0" stroke-width="1"><path d="m20 36 26 12 23-11M20 45l26 12 23-11m-40-15v31m8-27v30m9-26v31m9-35v32m8-36v31"/></g>';
+    volume = block(20, 27, 26, 23, 31) + '<g fill="none" stroke="#9ea6a8" stroke-width="1"><path d="m20 36 26 12 23-11M20 45l26 12 23-11m-40-15v31m8-27v30m9-26v31m9-35v32m8-36v31"/></g>';
   } else if (id === 'flats') {
-    volume = block(21, 18, 21, 23, 42, '#719c83', '#d9e8d1') + '<g fill="none" stroke="#cde4d5" stroke-width="1.7"><path d="m21 27 21 10 23-11M21 36l21 10 23-11M21 45l21 10 23-11M21 54l21 10 23-11"/></g>';
+    volume = block(21, 18, 21, 23, 42) + '<g fill="none" stroke="#c9c5b8" stroke-width="1.7"><path d="m21 27 21 10 23-11M21 36l21 10 23-11M21 45l21 10 23-11M21 54l21 10 23-11"/></g>';
   } else if (id === 'mixed') {
-    volume = block(17, 47, 29, 25, 12, '#98bbc0', '#dae9e5') + block(28, 17, 18, 18, 34, '#569c8d', '#c6e4d4') + '<g fill="none" stroke="#c6e5dc" stroke-width="1.4"><path d="m28 25 18 8 18-8m-36 8 18 8 18-8m-36 8 18 8 18-8"/></g>';
+    volume = block(17, 47, 29, 25, 12, '#c9c5b8', '#e9e6dd') + block(28, 17, 18, 18, 34) + '<g fill="none" stroke="#c9c5b8" stroke-width="1.4"><path d="m28 25 18 8 18-8m-36 8 18 8 18-8m-36 8 18 8 18-8"/></g>';
   } else {
-    volume = block(24, 14, 21, 20, 45) + '<g fill="none" stroke="#d5eadd" stroke-width="1.5"><path d="m24 22 21 10 20-9M24 30l21 10 20-9M24 38l21 10 20-9M24 46l21 10 20-9M24 54l21 10 20-9"/></g>';
+    volume = block(24, 14, 21, 20, 45) + '<g fill="none" stroke="#c9c5b8" stroke-width="1.5"><path d="m24 22 21 10 20-9M24 30l21 10 20-9M24 38l21 10 20-9M24 46l21 10 20-9M24 54l21 10 20-9"/></g>';
   }
-  return `<svg class="ve-scenario-illustration" viewBox="0 0 88 82" aria-hidden="true">${base}${volume}<circle cx="16" cy="58" r="4" fill="#7fae8c"/><path d="M16 61v4" stroke="#6e8b77"/></svg>`;
+  return `<svg class="ve-scenario-illustration" viewBox="0 0 88 82" aria-hidden="true">${base}${volume}<circle cx="16" cy="58" r="4" fill="#b4cdc8"/><path d="M16 61v4" stroke="#8e8b80"/></svg>`;
 }
 
 function scenarioCard(scenario, index, activeId) {
@@ -96,7 +99,7 @@ export function renderExperience(root, { parcel, scenarios }) {
             <div class="ve-parcel-label"><span>MESMO LOTE EM TODOS OS CENÁRIOS</span><strong>${format(parcel.area)} <small>m²</small></strong><div><span>Testada <b>${format(parcel.frontage || parcel.width)} m</b></span><span>Profundidade <b>${format(parcel.depth)} m</b></span></div></div>
             <div class="ve-kinetic-action"><button type="button" data-explode aria-pressed="false">${icon('envelope')}<span>Separar pavimentos</span>${icon('plus')}</button><small>Uma nova perspectiva, camada por camada.</small></div>
             <div class="ve-camera-zoom" role="group" aria-label="Zoom e enquadramento"><button type="button" data-camera="zoomIn" aria-label="Aproximar modelo" title="Aproximar">${icon('plus')}</button><button type="button" data-camera="zoomOut" aria-label="Afastar modelo" title="Afastar">${icon('minus')}</button><button type="button" data-camera="reset" aria-label="Restaurar enquadramento" title="Restaurar enquadramento">${icon('reset')}</button></div>
-            <div class="ve-compass" aria-label="Norte ilustrativo, acompanha a orientação do terreno"><span>N</span><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="21" fill="#ffffffab" stroke="#a9bbc6" stroke-width=".7"/><path d="m26 7 6 19-6 19-6-19Z" fill="#0f2d4a"/><path d="m26 26 6 0-6 19Z" fill="#93adb4"/><path d="M7 26h7m24 0h7" stroke="#8fa5af" stroke-width=".7"/></svg></div>
+            <div class="ve-compass" aria-label="Norte ilustrativo, acompanha a orientação do terreno"><span>N</span><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="21" fill="#ffffffab" stroke="#e4e2da" stroke-width=".7"/><path d="m26 7 6 19-6 19-6-19Z" fill="#0b1220"/><path d="m26 26 6 0-6 19Z" fill="#8e8b80"/><path d="M7 26h7m24 0h7" stroke="#8e8b80" stroke-width=".7"/></svg></div>
             <span class="ve-scene-hint">${icon('drag')} Arraste. Gire. Descubra.</span>
           </div>
           <div class="ve-toolbar">

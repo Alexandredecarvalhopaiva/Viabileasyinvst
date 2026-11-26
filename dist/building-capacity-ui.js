@@ -13,7 +13,7 @@ function openBuildingLimit(){
 }
 function buildingCapacityReport(){
  const c=calc(),b=c.buildingCapacity;
- return `<div class="report-block"><h3>Pavimentos e gabarito informado</h3><p>${BuildingCapacity.count(b.simulatedFloors)} no cenário: ${esc(BuildingCapacity.describe(b.simulatedFloors))}. Pavimentos com área de implantação: ${b.modeledFloors}. Altura simulada: ${number(c.height)} m, com térreo de 4 m, pavimento tipo de 2,95 m e coroamento de 4 m (premissas).</p><p>${esc(buildingLimitMessage(c))}</p>${b.source?`<p>Documento: ${esc(b.source.reference)}${b.source.url?` · <a href="${esc(b.source.url)}" target="_blank" rel="noopener noreferrer">Abrir fonte</a>`:''}</p>`:''}<p>Contagem acima do solo, incluindo térreo. O gabarito informado não confirma uso, CA, ocupação, aprovação ou restrições especiais do lote.</p></div>`;
+ return `<div class="report-block"><h3>Pavimentos e gabarito informado</h3><p>${BuildingCapacity.count(b.simulatedFloors)} no cenário: ${esc(BuildingCapacity.describe(b.simulatedFloors))}. Pavimentos com área de implantação: ${b.modeledFloors}. Altura simulada: ${number(c.height)} m, com térreo de 4 m, pavimento tipo de 2,95 m e coroamento de 4 m (premissas).</p><p>${esc(buildingLimitMessage(c))}</p>${b.source?`<p>Documento: ${esc(b.source.reference)}${b.source.url?` · <a href="${esc(safeUrl(b.source.url))}" target="_blank" rel="noopener noreferrer">Abrir fonte</a>`:''}</p>`:''}<p>Contagem acima do solo, incluindo térreo. O gabarito informado não confirma uso, CA, ocupação, aprovação ou restrições especiais do lote.</p></div>`;
 }
 document.addEventListener('submit',event=>{
  if(event.target.id!=='building-limit-form')return;

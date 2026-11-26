@@ -139,41 +139,41 @@ const demonstration = prepareExperienceData({
   },
   scenarios: [
     {
-      id: 'house', name: 'Residência unifamiliar', shortName: 'Casa',
-      description: 'Uma residência contemporânea, com espaços generosos e jardim no mesmo lote.',
+      id: 'house', name: 'Casa', shortName: 'Casa',
+      description: 'Residência unifamiliar contemporânea, com espaços generosos e jardim no mesmo lote.',
       floors: 2, floorHeight: 3.2, footprint: { width: 18, depth: 16 },
       units: 1, unitLabel: 'residência', efficiency: .84, color: '#46a797',
     },
     {
-      id: 'residential', name: 'Edifício residencial', shortName: 'Residencial',
-      description: 'Apartamentos distribuídos em pavimentos, com varandas e áreas comuns.',
+      id: 'residential', name: 'Médio padrão', shortName: 'Médio padrão',
+      description: 'Edifício de apartamentos de cerca de 75 m² privativos, com varandas e áreas comuns.',
       floors: 8, floorHeight: 3.05, footprint: { width: 18, depth: 22 },
       units: 32, unitLabel: 'apartamentos', efficiency: .76, color: '#388d83',
     },
     {
-      id: 'commercial', name: 'Empreendimento comercial', shortName: 'Comercial',
-      description: 'Salas empresariais em uma volumetria horizontal com fachada envidraçada.',
+      id: 'commercial', name: 'Salas comerciais', shortName: 'Salas comerciais',
+      description: 'Salas empresariais de cerca de 40 m² em uma volumetria horizontal com fachada envidraçada.',
       floors: 5, floorHeight: 3.6, footprint: { width: 22, depth: 24 },
-      units: 30, unitLabel: 'salas', efficiency: .8, color: '#609fad',
+      units: 45, unitLabel: 'salas', efficiency: .72, color: '#609fad',
     },
     {
-      id: 'flats', name: 'Flats e hospedagem', shortName: 'Flats',
-      description: 'Flat boutique de inspiração tropical, com varandas em arco, tons de areia e terracota, recepção e jardim na cobertura.',
+      id: 'flats', name: 'Flats', shortName: 'Flats',
+      description: 'Flats de cerca de 30 m² com varandas em arco, recepção e jardim na cobertura.',
       floors: 6, floorHeight: 3, footprint: { width: 20, depth: 24 },
-      units: 60, unitLabel: 'flats', efficiency: .72, color: '#65aa91',
+      units: 60, unitLabel: 'flats', efficiency: .68, color: '#65aa91',
     },
     {
-      id: 'mixed', name: 'Empreendimento de uso misto', shortName: 'Uso misto',
-      description: 'Comércio no térreo e moradias nos pavimentos superiores, em uma única proposta.',
+      id: 'mixed', name: 'Compactos', shortName: 'Compactos',
+      description: 'Studios de cerca de 32 m² nos pavimentos superiores, com lojas no térreo voltadas para a rua.',
       floors: 7, floorHeight: 3.4, footprint: { width: 22, depth: 23 },
-      units: 40, unitLabel: 'unidades', efficiency: .76, color: '#298c89',
+      units: 78, unitLabel: 'compactos', efficiency: .72, color: '#298c89',
     },
   ],
 });
 
 export const demoParcel = demonstration.parcel;
 export const scenarios = demonstration.scenarios;
-export const demonstrationNotice = 'Parâmetros ilustrativos. Usos, recuos, alturas e viabilidade dependem de análise específica do terreno.';
+export const demonstrationNotice = 'Simulação ilustrativa. Usos, recuos, alturas e viabilidade dependem de análise específica do terreno.';
 
 export function formatNumber(value, maximumFractionDigits = 0) {
   return new Intl.NumberFormat('pt-BR', { maximumFractionDigits }).format(value);
