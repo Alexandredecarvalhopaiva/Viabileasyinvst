@@ -221,3 +221,278 @@ test('Refreshing a browser-only password session does not turn it into a persist
   assert.equal(res.status,200);
   assert.ok(res.headers.getSetCookie().every(value=>!value.includes('Max-Age=')));
 });
+
+// ---------------------------------------------------------------- 2026-11 operations
+const fs = await import('node:fs/promises');
+const vm = await import('node:vm');
+const {createHash} = await import('node:crypto');
+// Fake Supabase: Auth always valid; viabil_api operations answered by `ops`; other endpoints by `other`.
+const supabase = (ops = {}, other = () => assert.fail('Unexpected provider call')) => {
+  const calls = [];
+  const fetcher = async (url, options) => {
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body;
+    calls.push({url, options, body});
+    if (url.endsWith('/auth/v1/user')) return response(identity);
+    if (url.endsWith('/rest/v1/rpc/viabil_api')) {
+      const handler = ops[body.operation];
+      if (!handler) return response({error: 'Recurso não encontrado.', status: 404});
+      return response(await handler(body.payload, options));
+    }
+    return other(url, options, body);
+  };
+  return {fetcher, calls, operations: () => calls.filter(c => c.url.endsWith('/viabil_api')).map(c => c.body.operation)};
+};
+const summary = (id, updatedAt, extra = {}) => ({id, name: 'Lote ' + id, area: 360, updatedAt, lastOpenedAt: null, scenario: {use: 'H1'}, kpis: null, ...extra});
+
+test('Study list returns paginated summaries from the new RPC; full=1 keeps the legacy payload', async () => {
+  const fake = supabase({
+    'studies-summary': payload => {
+      assert.equal(payload.limit, 2);
+      if (!payload.cursor) return {studies: [summary('a', 300), summary('b', 200)], hasMore: true, total: 3};
+      assert.deepEqual(payload.cursor, {a: 200, u: 200, i: 'b'});
+      return {studies: [summary('c', 100)], hasMore: false, total: 3};
+    },
+    studies: () => ({studies: [{lot: {id: 'a', name: 'A', area: 1, geometry: {vertices: []}}, scenario: {use: 'H1'}, updatedAt: 1}]}),
+  });
+  const first = await supabaseAPI(request('/api/studies?limit=2'), env, fake.fetcher);
+  const page = await first.json();
+  assert.equal(first.status, 200);
+  assert.deepEqual(page.studies.map(s => s.id), ['a', 'b']);
+  assert.equal(page.hasMore, true); assert.equal(page.total, 3); assert.equal(page.format, 'summary');
+  const second = await (await supabaseAPI(request('/api/studies?limit=2&cursor=' + page.nextCursor), env, fake.fetcher)).json();
+  assert.deepEqual(second.studies.map(s => s.id), ['c']); assert.equal(second.nextCursor, null);
+  const full = await (await supabaseAPI(request('/api/studies?full=1'), env, fake.fetcher)).json();
+  assert.ok(full.studies[0].lot.geometry, 'full=1 returns the complete payload');
+  for (const bad of ['?limit=abc', '?cursor=%25%25', '?cursor=' + Buffer.from('[1,2]').toString('base64url')]) {
+    assert.equal((await supabaseAPI(request('/api/studies' + bad), env, fake.fetcher)).status, 400);
+  }
+});
+
+test('Study summaries degrade to Worker-side pagination before the migration is applied', async () => {
+  const full = [3, 2, 1].map(n => ({lot: {id: 'lot' + n, name: 'Lote ' + n, area: 100 * n, geometry: {vertices: [[0, 0]]},
+    meta: n === 3 ? {result: {residual: 10, vgv: 99, units: 4, injected: 'x'}} : undefined}, scenario: {use: 'H3', price: 1},
+    draft: {big: 'x'.repeat(1000)}, updatedAt: n * 1000, lastOpenedAt: null}));
+  const fake = supabase({studies: () => ({studies: full})});
+  const first = await (await supabaseAPI(request('/api/studies?limit=2'), env, fake.fetcher)).json();
+  assert.deepEqual(fake.operations(), ['studies-summary', 'studies']);
+  assert.deepEqual(first.studies[0], {id: 'lot3', name: 'Lote 3', area: 300, updatedAt: 3000, lastOpenedAt: null,
+    scenario: {use: 'H3'}, kpis: {residual: 10, vgv: 99, units: 4}});
+  assert.doesNotMatch(JSON.stringify(first), /draft|geometry|injected/);
+  const second = await (await supabaseAPI(request('/api/studies?limit=2&cursor=' + first.nextCursor), env, fake.fetcher)).json();
+  assert.deepEqual(second.studies.map(s => s.id), ['lot1']); assert.equal(second.hasMore, false);
+});
+
+test('Saving keeps a validated lot.meta snapshot and rejects malformed values before the database', async () => {
+  let saved;
+  const fake = supabase({'save-study': payload => { saved = payload; return {study: payload, usage: {}, charged: false}; }});
+  const meta = {engineVersion: '2026.11', rulesVersion: 'jp-2023', savedAt: 1795700000000, extra: 'drop',
+    result: {residual: -1.5, residualPV: 2, vgv: 3e6, units: 12, computable: 900, ca: 2.5, height: 21, other: 1}};
+  const res = await supabaseAPI(request('/api/studies/lot-1', 'PUT', {lot: {id: 'lot-1', meta}, scenario: {}}), env, fake.fetcher);
+  assert.equal(res.status, 200);
+  assert.deepEqual(saved.lot.meta, {engineVersion: '2026.11', rulesVersion: 'jp-2023', savedAt: 1795700000000,
+    result: {residual: -1.5, residualPV: 2, vgv: 3e6, units: 12, computable: 900, ca: 2.5, height: 21}});
+  await supabaseAPI(request('/api/studies/lot-1', 'PUT', {lot: {id: 'lot-1', meta: null}, scenario: {}}), env, fake.fetcher);
+  assert.equal('meta' in saved.lot, false);
+  for (const bad of [{result: {vgv: '1000'}}, {engineVersion: 7}, {savedAt: 'yesterday'}, [], {thesis: 'x'.repeat(301)},
+    {result: {units: 1e16}}, {engineVersion: 'x'.repeat(4000)}]) {
+    const denied = await supabaseAPI(request('/api/studies/lot-1', 'PUT', {lot: {id: 'lot-1', meta: bad}, scenario: {}}), env,
+      supabase({'save-study': () => assert.fail('Must be rejected by the Worker')}).fetcher);
+    assert.equal(denied.status, 400);
+  }
+});
+
+test('Share links: random 32-byte token, owner listing and revocation use the user JWT', async () => {
+  let token;
+  const shareId = '0b7a8f9e-1111-4222-8333-944445555666';
+  const fake = supabase({
+    'share-create': payload => { token = payload.token; assert.equal(payload.id, 'lot-1'); return {share: {id: shareId, status: 'active', views: 0}}; },
+    shares: payload => { assert.equal(payload.id, 'lot-1'); return {shares: [{id: 'x', status: 'active'}]}; },
+    'share-delete': payload => { assert.deepEqual(payload, {id: 'lot-1', shareId}); return {ok: true}; },
+  });
+  const created = await supabaseAPI(request('/api/studies/lot-1/share', 'POST', {}), env, fake.fetcher);
+  assert.equal(created.status, 201);
+  const body = await created.json();
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(Buffer.from(token, 'base64url').length, 32);
+  assert.equal(body.token, token); assert.equal(body.url, `${app}/share.html#t=${token}`);
+  assert.equal(body.share.status, 'active');
+  assert.deepEqual((await (await supabaseAPI(request('/api/studies/lot-1/shares'), env, fake.fetcher)).json()).shares, [{id: 'x', status: 'active'}]);
+  const revoked = await supabaseAPI(request('/api/studies/lot-1/share/' + shareId.toUpperCase(), 'DELETE'), env, fake.fetcher);
+  assert.equal(revoked.status, 200);
+  assert.ok(fake.calls.filter(c => c.url.endsWith('/viabil_api')).every(c => c.options.headers.Authorization === 'Bearer ' + tokens.access_token));
+  const forged = await supabaseAPI(request('/api/studies/lot-1/share', 'POST', {}, {Origin: 'https://evil.test'}), env, () => assert.fail('CSRF'));
+  assert.equal(forged.status, 403);
+  const old = await supabaseAPI(request('/api/studies/lot-1/share', 'POST', {}), env, supabase({}).fetcher);
+  assert.equal(old.status, 503); assert.equal((await old.json()).code, 'MIGRATION_REQUIRED');
+});
+
+test('Public share route needs no session, calls only viabil_share anonymously and degrades without the migration', async () => {
+  const token = 'A'.repeat(43);
+  const res = await supabaseAPI(request('/api/share/' + token, 'GET', null, {Cookie: ''}), env, async (url, options) => {
+    assert.equal(url, env.SUPABASE_URL + '/rest/v1/rpc/viabil_share');
+    assert.equal(options.headers.Authorization, undefined);
+    assert.deepEqual(JSON.parse(options.body), {token});
+    return response({report: {lot: {name: 'Lote'}}, views: 3, expiresAt: 1});
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).views, 3);
+  assert.match(res.headers.get('X-Robots-Tag'), /noindex/);
+  assert.equal(res.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.match(res.headers.get('Cache-Control'), /no-store/);
+  for (const bad of ['short', 'A'.repeat(44), 'A'.repeat(42) + '%2F']) {
+    assert.equal((await supabaseAPI(request('/api/share/' + bad, 'GET', null, {Cookie: ''}), env, () => assert.fail('No lookup'))).status, 404);
+  }
+  const expired = await supabaseAPI(request('/api/share/' + token, 'GET', null, {Cookie: ''}), env,
+    async () => response({error: 'Este link expirou, foi revogado ou não existe.', status: 404}));
+  assert.equal(expired.status, 404);
+  const missing = await supabaseAPI(request('/api/share/' + token, 'GET', null, {Cookie: ''}), env,
+    async () => response({code: 'PGRST202', message: 'Could not find the function'}, 404));
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json()).error, /migração 202611260001/);
+});
+
+test('Account export is a private JSON attachment; deletion requires EXCLUIR, revokes sessions and removes stored PDFs', async () => {
+  const fake = supabase({'account-export': () => ({profile: {email: identity.email}, studies: [], documents: []})});
+  const exported = await supabaseAPI(request('/api/account/export'), env, fake.fetcher);
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('Content-Disposition'), /attachment/);
+  assert.doesNotMatch(await exported.text(), /synthetic|refresh_token|access_token/);
+  const unconfirmed = await supabaseAPI(request('/api/account', 'DELETE', {confirm: 'excluir'}), env, supabase({'account-delete': () => assert.fail('Needs confirmation')}).fetcher);
+  assert.equal(unconfirmed.status, 400);
+  const object = '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.pdf';
+  const removed = [], loggedOut = [];
+  const deleting = supabase({'account-delete': payload => { assert.equal(payload.confirm, 'EXCLUIR'); return {ok: true, storagePaths: [object, '../escape']}; }},
+    async (url, options, body) => {
+      if (url.endsWith('/storage/v1/object/documents')) { assert.equal(options.method, 'DELETE'); removed.push(...body.prefixes); return response([]); }
+      if (url.includes('/logout?scope=global')) { loggedOut.push(url); return new Response(null, {status: 204}); }
+      return assert.fail('Unexpected ' + url);
+    });
+  const res = await supabaseAPI(request('/api/account', 'DELETE', {confirm: 'EXCLUIR'}), {...env, STORAGE_ENABLED: 'true'}, deleting.fetcher);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).authUserRemains, true);
+  assert.deepEqual(removed, [object]); assert.equal(loggedOut.length, 1);
+  assert.ok(res.headers.getSetCookie().every(value => value.includes('Max-Age=0')));
+});
+
+test('Session carries a photo URL instead of the data URL; the photo route serves the image with a short private cache', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const dataURL = 'data:image/jpeg;base64,' + jpeg.toString('base64');
+  const legacy = supabase({session: () => ({user: {id: identity.id, accountStatus: 'approved', avatar: dataURL}})});
+  const session = await (await supabaseAPI(request('/api/auth/session'), env, legacy.fetcher)).json();
+  assert.equal(session.user.hasAvatar, true);
+  assert.match(session.user.avatar, /^\/api\/profile\/photo\?v=[0-9a-f]{12}$/);
+  assert.doesNotMatch(JSON.stringify(session), /base64/);
+  for (const fake of [supabase({'photo-get': () => ({image: dataURL})}), legacy]) {
+    const photo = await supabaseAPI(request('/api/profile/photo'), env, fake.fetcher);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('Content-Type'), 'image/jpeg');
+    assert.equal(photo.headers.get('Cache-Control'), 'private, max-age=300');
+    assert.match(photo.headers.get('Content-Security-Policy'), /sandbox/);
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), jpeg);
+  }
+  const none = await supabaseAPI(request('/api/profile/photo'), env, supabase({'photo-get': () => ({error: 'Foto não encontrada.', status: 404})}).fetcher);
+  assert.equal(none.status, 404); assert.match(none.headers.get('Cache-Control'), /no-store/);
+  const anonymous = await supabaseAPI(request('/api/profile/photo', 'GET', null, {Cookie: ''}), env, () => assert.fail('No session'));
+  assert.equal(anonymous.status, 401);
+  const reviewed = await supabaseAPI(request('/api/admin/users/other/review', 'POST', {decision: 'approved'}), env,
+    supabase({review: () => ({user: {id: 'other', avatar: dataURL}})}).fetcher);
+  assert.deepEqual((await reviewed.json()).user, {id: 'other', avatar: null, hasAvatar: true});
+});
+
+test('Login attempts are limited per client IP before reaching Supabase Auth', async () => {
+  let attempts = 0;
+  const fetcher = async url => { assert.match(url, /grant_type=password/); attempts++; return response({error_code: 'invalid_credentials'}, 400); };
+  const login = (ip, extraEnv = {}) => supabaseAPI(request('/api/auth/login', 'POST', {email: 'person@example.test', password: 'wrong-password'},
+    {'CF-Connecting-IP': ip}), {...env, ...extraEnv}, fetcher);
+  for (let i = 0; i < 10; i++) assert.equal((await login('198.51.100.7')).status, 401);
+  const blocked = await login('198.51.100.7');
+  assert.equal(blocked.status, 429); assert.equal((await blocked.json()).code, 'LOGIN_RATE_LIMIT');
+  assert.equal(attempts, 10);
+  assert.equal((await login('198.51.100.8')).status, 401);
+  assert.equal((await login('198.51.100.9', {LOGIN_MAX_ATTEMPTS: '1'})).status, 401);
+  assert.equal((await login('198.51.100.9', {LOGIN_MAX_ATTEMPTS: '1'})).status, 429);
+});
+
+test('Readiness reports 503 when the database probe fails', async () => {
+  const res = await supabaseAPI(request('/api/ready', 'GET', null, {Cookie: ''}), env, async () => response({status: 'unavailable'}));
+  assert.equal(res.status, 503);
+});
+
+test('Admin audit route uses the dispatcher and degrades without the migration', async () => {
+  const ok = await supabaseAPI(request('/api/admin/audit'), env, supabase({audit: () => ({entries: [{action: 'admin.overview'}]})}).fetcher);
+  assert.deepEqual((await ok.json()).entries, [{action: 'admin.overview'}]);
+  const old = await supabaseAPI(request('/api/admin/audit'), env, supabase({}).fetcher);
+  assert.equal((await old.json()).code, 'MIGRATION_REQUIRED');
+});
+
+test('With STORAGE_ENABLED the legacy upload stores bytes in the private bucket and downloads use short signed URLs', async () => {
+  const pdf = Buffer.from('%PDF-1.4\n' + 'x'.repeat(40) + '\n%%EOF', 'latin1');
+  const docId = '22222222-2222-4222-8222-222222222222', object = `11111111-1111-4111-8111-111111111111/${docId}.pdf`;
+  const digest = createHash('sha256').update(pdf).digest('hex');
+  let uploaded;
+  const fake = supabase({
+    'document-reserve': payload => {
+      assert.equal(payload.pdf, undefined); assert.equal(payload.size, pdf.length); assert.equal(payload.sha256, digest);
+      return {document: {id: docId}, path: object, releasedPaths: []};
+    },
+    'document-complete': payload => { assert.deepEqual(payload, {id: docId, sha256: digest, size: String(pdf.length)}); return {document: {id: docId, storage: 'storage'}}; },
+    file: () => ({storagePath: object, filename: 'certidão.pdf'}),
+  }, async (url, options) => {
+    if (url.endsWith('/storage/v1/object/documents/' + object)) {
+      assert.equal(options.method, 'POST'); assert.equal(options.headers['Content-Type'], 'application/pdf');
+      assert.equal(options.headers.Authorization, 'Bearer ' + tokens.access_token);
+      uploaded = Buffer.from(options.body); return response({Key: 'documents/' + object});
+    }
+    if (url.endsWith('/storage/v1/object/sign/documents/' + object)) {
+      assert.deepEqual(JSON.parse(options.body), {expiresIn: 60});
+      return response({signedURL: `/object/sign/documents/${object}?token=signed`});
+    }
+    return assert.fail('Unexpected ' + url);
+  });
+  const storageEnv = {...env, STORAGE_ENABLED: 'true'};
+  const created = await supabaseAPI(request('/api/documents', 'POST', {scope: 'library', title: 'Lei', pdf: pdf.toString('base64')}), storageEnv, fake.fetcher);
+  assert.equal(created.status, 201);
+  assert.deepEqual(uploaded, pdf);
+  const download = await supabaseAPI(request(`/api/documents/${docId}/file`), storageEnv, fake.fetcher);
+  assert.equal(download.status, 303);
+  const target = new URL(download.headers.get('Location'));
+  assert.equal(target.origin, env.SUPABASE_URL); assert.equal(target.searchParams.get('token'), 'signed');
+  assert.equal(target.searchParams.get('download'), 'certidão.pdf');
+  const notPdf = await supabaseAPI(request('/api/documents', 'POST', {scope: 'library', pdf: Buffer.from('hello world, not a pdf').toString('base64')}), storageEnv,
+    supabase({'document-reserve': () => assert.fail('Validated first')}).fetcher);
+  assert.equal(notPdf.status, 400);
+  const disabled = await supabaseAPI(request('/api/documents/upload', 'POST', {}), env, () => assert.fail('Disabled'));
+  assert.equal(disabled.status, 404);
+});
+
+test('Signed direct upload reserves, signs and verifies the stored object before registering it', async () => {
+  const pdf = Buffer.from('%PDF-1.7\n' + 'y'.repeat(64) + '\n%%EOF\n', 'latin1');
+  const docId = '33333333-3333-4333-8333-333333333333', object = `${identity.id}/${docId}.pdf`;
+  const digest = createHash('sha256').update(pdf).digest('hex');
+  const fake = supabase({
+    'document-reserve': payload => { assert.equal(payload.pdf, undefined); return {document: {id: docId}, path: object, releasedPaths: []}; },
+    'document-complete': payload => { assert.equal(payload.sha256, digest); return {document: {id: docId, status: 'registered'}}; },
+  }, async url => {
+    if (url.endsWith('/object/upload/sign/documents/' + object)) return response({url: `/object/upload/sign/documents/${object}?token=up`});
+    if (url.endsWith('/object/authenticated/documents/' + object)) return new Response(pdf);
+    return assert.fail('Unexpected ' + url);
+  });
+  const storageEnv = {...env, STORAGE_ENABLED: 'true'};
+  const reserved = await supabaseAPI(request('/api/documents/upload', 'POST', {scope: 'library', pdf: 'ignored', size: pdf.length, sha256: digest}), storageEnv, fake.fetcher);
+  assert.equal(reserved.status, 201);
+  const body = await reserved.json();
+  assert.equal(body.upload.method, 'PUT');
+  assert.equal(body.upload.url, `${env.SUPABASE_URL}/storage/v1/object/upload/sign/documents/${object}?token=up`);
+  const done = await supabaseAPI(request(body.upload.complete, 'POST', {}), storageEnv, fake.fetcher);
+  assert.equal(done.status, 200);
+  assert.equal((await done.json()).document.status, 'registered');
+});
+
+test('Worker bundle: server module has no imports and concatenates with the Pages function', async () => {
+  const server = await fs.readFile(new URL('../server/pages-supabase.mjs', import.meta.url), 'utf8');
+  const pages = await fs.readFile(new URL('../functions/api/[[path]].js', import.meta.url), 'utf8');
+  assert.doesNotMatch(server, /^\s*import\s/m);
+  assert.deepEqual(pages.match(/^\s*import\s.*$/gm), ["import {supabaseAPI} from '../../server/pages-supabase.mjs';"]);
+  const bundle = (server + '\n' + pages.replace(/^\s*import\s.*$/m, '')).replace(/^export\s+(async\s+)?function/gm, '$1function');
+  assert.doesNotThrow(() => new vm.Script(bundle + '\n;({onRequest, supabaseAPI, proxyAPI});'));
+});
