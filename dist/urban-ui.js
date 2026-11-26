@@ -4,7 +4,7 @@ function urbanRegimes(){
  const rule=UrbanRules.noteB(state.lot,noteConfig),tested=rule.eligible&&SetbackRules.resolve(state.lot,noteConfig,getLotGeometry()).status==='conditional';
  return {general,note:tested?calc(state.lot,noteConfig):null,floors,reasons:rule.eligible?['exige enquadramento de recuos resolvido, fora da orla e sem regime especial']:rule.reasons};
 }
-function urbanSource(key){const s=UrbanRules.sources[key];return `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.text)}</a>`}
+function urbanSource(key){const s=UrbanRules.sources[key];return `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.text)}</a>`}
 function urbanReport(){
  const c=calc(),g=c.program,l=c.limits,r=urbanRegimes();
  const rows=[

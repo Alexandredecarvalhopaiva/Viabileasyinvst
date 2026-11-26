@@ -1,7 +1,6 @@
 /* Previous stylesheets, kept in one lower cascade layer while screens migrate to cota.css.
    Anything unlayered (cota.css) wins over this layer without !important or extra specificity. */
 @import url("./vendor/leaflet/leaflet.css") layer(vendor);
-@import url("./vendor/maplibre/maplibre-gl.css") layer(vendor);
 @import url("./design-tokens.css") layer(legacy);
 @import url("./styles.css") layer(legacy);
 @import url("./responsive.css") layer(legacy);
