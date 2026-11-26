@@ -149,6 +149,58 @@ const pdfShape = bytes => bytes.length >= 12 && new TextDecoder('latin1').decode
   && new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - 2048))).includes('%%EOF');
 const storagePath = path => typeof path === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/.test(path);
 
+// Read-only proxy for the municipal GeoServer (docs/research/gis-filipeia.md). The URL is fixed here;
+// the client only supplies a coordinate inside João Pessoa. Layers mirror dist/zoning-lookup.js.
+const GIS_WFS = 'https://filipeia.joaopessoa.pb.gov.br/geoserver/wfs';
+const GIS_LAYERS = [
+  ['digeoc:zoneamento2024', 'sigla,nome', 'intersects'],
+  ['digeoc:zoneamento_pmjp_macrozoneamento_CAM', 'sigla,nome', 'intersects'],
+  ['digeoc:faixas', 'Faixas', 'intersects'],
+  ['digeoc:Hierarquia', 'Hierarquia,OBS', 'intersects'],
+  ['digeoc:LOGRADOUROS_ATIVOS', 'the_geom,LOGRADOURO,Hierarquia', 'dwithin'],
+  ['digeoc:ZEIS', 'nome', 'intersects'],
+];
+/* SIRGAS 2000 / UTM 25S (EPSG:31985), native system of the layers. */
+function utm25S(lat, lng) {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), ep2 = e2 / (1 - e2), k0 = .9996, rad = Math.PI / 180;
+  const phi = lat * rad, lam = lng * rad, lam0 = -33 * rad, s = Math.sin(phi), c = Math.cos(phi), t = Math.tan(phi);
+  const N = a / Math.sqrt(1 - e2 * s * s), T = t * t, C = ep2 * c * c, A = c * (lam - lam0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+    + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 5e5;
+  const Nn = k0 * (M + N * t * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720)) + 1e7;
+  return [Math.round(E * 100) / 100, Math.round(Nn * 100) / 100];
+}
+function gisQuery(lat, lng) {
+  const [x, y] = utm25S(lat, lng), point = `POINT(${x} ${y})`;
+  return GIS_WFS + '?' + new URLSearchParams({service: 'WFS', version: '1.0.0', request: 'GetFeature', outputFormat: 'application/json',
+    srsName: 'EPSG:4326', typeName: GIS_LAYERS.map(l => l[0]).join(','), propertyName: GIS_LAYERS.map(l => `(${l[1]})`).join(''),
+    CQL_FILTER: GIS_LAYERS.map(l => l[2] === 'dwithin' ? `DWITHIN(the_geom,${point},40,meters)` : `INTERSECTS(the_geom,${point})`).join(';')}).toString();
+}
+async function gisPoint(url, fetcher) {
+  const latText = url.searchParams.get('lat') || '', lngText = url.searchParams.get('lng') || '';
+  const numeric = /^-?\d{1,3}(?:\.\d{1,12})?$/;
+  const lat = Number(latText), lng = Number(lngText);
+  if (!numeric.test(latText) || !numeric.test(lngText) || !(lat >= -7.3 && lat <= -7 && lng >= -35 && lng <= -34.75)) {
+    throw new APIError(400, 'Informe uma coordenada dentro de João Pessoa.');
+  }
+  const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const key = new Request(`https://gis-cache.viabileasy.invalid/point?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
+  const cached = cache ? await cache.match(key).catch(() => null) : null;
+  if (cached) return new Response(cached.body, cached);
+  let text = '';
+  try {
+    const upstream = await fetcher(gisQuery(lat, lng), {redirect: 'manual', signal: AbortSignal.timeout(8000),
+      headers: {Accept: 'application/json', 'User-Agent': 'ViabilEasy-GIS/1.0'}});
+    text = upstream.status === 200 ? await upstream.text() : '';
+    const data = JSON.parse(text);
+    if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw Error();
+  } catch { throw new APIError(503, 'Mapa oficial da Prefeitura indisponível agora.'); }
+  const result = new Response(text, {headers: {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=86400'}});
+  if (cache) await cache.put(key, result.clone()).catch(() => null);
+  return result;
+}
+
 export async function supabaseAPI(request, env, fetcher = fetch) {
   const outgoing = [];
   let response, cacheControl = 'private, no-store';
@@ -222,6 +274,9 @@ export async function supabaseAPI(request, env, fetcher = fetch) {
     const studyRoute = path.match(/^\/api\/studies\/([\w-]{1,80})(?:\/(share|shares)(?:\/([0-9a-fA-F-]{36}))?)?$/);
     if (path === '/api/health' && method === 'GET') {
       response = json({status: 'ok', backend: 'cloudflare-supabase', version: '0.17.0'});
+    } else if (path === '/api/gis/point' && method === 'GET') {
+      response = await gisPoint(url, fetcher);
+      cacheControl = 'public, max-age=86400';
     } else if (path === '/api/ready' && method === 'GET') {
       const ready = await rpc('ready', {}, null);
       response = json(ready, ready.status === 'ready' ? 200 : 503);

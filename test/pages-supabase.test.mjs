@@ -496,3 +496,33 @@ test('Worker bundle: server module has no imports and concatenates with the Page
   const bundle = (server + '\n' + pages.replace(/^\s*import\s.*$/m, '')).replace(/^export\s+(async\s+)?function/gm, '$1function');
   assert.doesNotThrow(() => new vm.Script(bundle + '\n;({onRequest, supabaseAPI, proxyAPI});'));
 });
+
+test('GIS point proxy is public, validates the João Pessoa bounding box and only calls the fixed GeoServer URL', async () => {
+  for (const query of ['lat=-8&lng=-34.9', 'lat=-7.1&lng=-36', 'lat=abc&lng=-34.9', 'lng=-34.9', 'lat=-7.1&lng=-34.9e0']) {
+    const res = await supabaseAPI(request('/api/gis/point?' + query, 'GET', null, {Cookie: ''}), env, () => assert.fail('No upstream call'));
+    assert.equal(res.status, 400, query);
+  }
+  const seen = [];
+  const collection = {type: 'FeatureCollection', features: [{id: 'zoneamento2024.1', properties: {sigla: 'ZA3'}}]};
+  const ok = await supabaseAPI(request('/api/gis/point?lat=-7.115&lng=-34.86&url=https://evil.test', 'GET', null, {Cookie: ''}), env, async (target, options) => {
+    seen.push(target);
+    assert.equal(options.redirect, 'manual');
+    assert.ok(options.signal);
+    return new Response(JSON.stringify(collection), {headers: {'Content-Type': 'application/json'}});
+  });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), collection);
+  assert.equal(ok.headers.get('Cache-Control'), 'public, max-age=86400');
+  assert.equal(seen.length, 1);
+  const target = new URL(seen[0]);
+  assert.equal(target.origin + target.pathname, 'https://filipeia.joaopessoa.pb.gov.br/geoserver/wfs');
+  assert.match(target.searchParams.get('CQL_FILTER'), /^INTERSECTS\(the_geom,POINT\(\d+\.?\d* \d+\.?\d*\)\)/);
+  assert.match(target.searchParams.get('typeName'), /digeoc:zoneamento2024/);
+  assert.doesNotMatch(seen[0], /evil/);
+  for (const upstream of [async () => new Response('<html>', {status: 200}), async () => new Response(null, {status: 302, headers: {Location: 'https://evil.test'}}),
+    async () => { throw new Error('timeout'); }, async () => new Response('{}', {status: 200})]) {
+    const failed = await supabaseAPI(request('/api/gis/point?lat=-7.115&lng=-34.86', 'GET', null, {Cookie: ''}), env, upstream);
+    assert.equal(failed.status, 503);
+    assert.match(failed.headers.get('Cache-Control'), /no-store/);
+  }
+});
