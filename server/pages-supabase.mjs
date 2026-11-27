@@ -5,13 +5,28 @@
 class APIError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
-const MIGRATION = '202611260001';
-const migrationRequired = () => new APIError(503,
-  `Este recurso depende da atualização do banco de dados (migração ${MIGRATION}). Avise o administrador.`, 'MIGRATION_REQUIRED');
-// Operations added by supabase/migrations/202611260001_operacao.sql. An older viabil_api answers them
-// with its generic "Recurso não encontrado." branch, which is translated into MIGRATION_REQUIRED.
-const NEW_OPERATIONS = new Set(['studies-summary', 'share-create', 'shares', 'share-delete', 'account-export',
-  'account-delete', 'photo-get', 'audit', 'document-reserve', 'document-complete']);
+const MIGRATION = '202611260001', USERS_MIGRATION = '202611270001';
+const migrationRequired = (migration = MIGRATION) => new APIError(503,
+  `Este recurso depende da atualização do banco de dados (migração ${migration}). Avise o administrador.`, 'MIGRATION_REQUIRED');
+// Operations added by supabase/migrations/202611260001_operacao.sql and 202611270001_usuarios.sql. An older
+// viabil_api answers them with its generic "Recurso não encontrado." branch, translated into MIGRATION_REQUIRED.
+const NEW_OPERATIONS = new Map([
+  ...['studies-summary', 'share-create', 'shares', 'share-delete', 'account-export', 'account-delete', 'photo-get',
+    'audit', 'document-reserve', 'document-complete'].map(operation => [operation, MIGRATION]),
+  ...['admin-users', 'admin-user-create', 'admin-user-update', 'admin-user-reset-password', 'admin-user-remove',
+    'admin-user-restore', 'admin-changes', 'password-changed'].map(operation => [operation, USERS_MIGRATION]),
+]);
+// Session errors that must end the Supabase session instead of opening the application.
+const BLOCKED_SESSION = new Set(['ACCOUNT_REMOVED', 'TEMP_PASSWORD_EXPIRED']);
+const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const ADMIN_USER_ROUTE = new RegExp(`^/api/admin/users/(${UUID})(?:/(reset-password|remove|restore))?$`);
+// Own password (POST /api/auth/password): 10 to 72 characters (bcrypt limit), with letters and digits.
+function checkPassword(password) {
+  if (typeof password !== 'string' || password.length < 10 || encoder.encode(password).length > 72
+      || !/\p{L}/u.test(password) || !/\d/.test(password)) {
+    throw new APIError(400, 'A senha precisa ter de 10 a 72 caracteres, com letras e números.', 'WEAK_PASSWORD');
+  }
+}
 const encoder = new TextEncoder();
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json; charset=utf-8', ...headers}});
 const base64url = bytes => {
@@ -239,9 +254,16 @@ export async function supabaseAPI(request, env, fetcher = fetch) {
       try { return await callFunction('viabil_api', {operation, payload}, token); }
       catch (error) {
         if (NEW_OPERATIONS.has(operation) && error instanceof APIError && error.status === 404
-            && !error.code && error.message === 'Recurso não encontrado.') throw migrationRequired();
+            && !error.code && error.message === 'Recurso não encontrado.') throw migrationRequired(NEW_OPERATIONS.get(operation));
         throw error;
       }
+    };
+    // Removed account or expired temporary password: revoke the Supabase session that was just opened.
+    const endBlockedSession = async error => {
+      if (!(error instanceof APIError && BLOCKED_SESSION.has(error.code))) return false;
+      if (access) await provider('/auth/v1/logout?scope=local', {method: 'POST', token: access}).catch(() => null);
+      outgoing.push(...clearSession());
+      return true;
     };
     const storage = (endpoint, options = {}) => provider('/storage/v1' + endpoint, {token: access, ...options});
     const removeObjects = async paths => {
@@ -273,7 +295,7 @@ export async function supabaseAPI(request, env, fetcher = fetch) {
     const redirect = target => new Response(null, {status: 303, headers: {Location: target}});
     const studyRoute = path.match(/^\/api\/studies\/([\w-]{1,80})(?:\/(share|shares)(?:\/([0-9a-fA-F-]{36}))?)?$/);
     if (path === '/api/health' && method === 'GET') {
-      response = json({status: 'ok', backend: 'cloudflare-supabase', version: '0.17.0'});
+      response = json({status: 'ok', backend: 'cloudflare-supabase', version: '0.18.0'});
     } else if (path === '/api/gis/point' && method === 'GET') {
       response = await gisPoint(url, fetcher);
       cacheControl = 'public, max-age=86400';
@@ -294,13 +316,17 @@ export async function supabaseAPI(request, env, fetcher = fetch) {
       if (!login.ok) {
         if (login.status === 429) throw new APIError(429, 'Muitas tentativas. Aguarde alguns minutos antes de entrar novamente.');
         if (login.data?.error_code === 'email_not_confirmed') throw new APIError(403, 'Solicite ao administrador a validação da sua conta.', 'ACCOUNT_UNVERIFIED');
+        // Accounts removed by the super administrator are banned in Supabase Auth.
+        if (login.data?.error_code === 'user_banned') throw new APIError(403, 'Seu acesso foi removido. Fale com o administrador.', 'ACCOUNT_REMOVED');
         if (login.status >= 500 || login.data?.error_code === 'email_provider_disabled') throw new APIError(503, 'O acesso por e-mail está temporariamente indisponível.');
         throw new APIError(401, 'E-mail ou senha incorretos.');
       }
       if (ip) loginAttempts.delete(ip.slice(0, 64));
       access = login.data.access_token;
       await authenticate(true, false);
-      const result = await rpc('session', {}, access);
+      let result;
+      try { result = await rpc('session', {}, access); }
+      catch (error) { await endBlockedSession(error); throw error; }
       const remember = data.remember === true;
       outgoing.push(...sessionCookies(login.data, remember), cookie('remember', remember ? '1' : '0', remember ? 30 * 86400 : null));
       response = json({...result, user: await slimUser(result.user)});
@@ -332,9 +358,60 @@ export async function supabaseAPI(request, env, fetcher = fetch) {
       }
     } else if (path === '/api/auth/session' && method === 'GET') {
       const identity = await authenticate(false);
-      const result = identity ? await rpc('session', {}, access) : {user: null};
+      let result = {user: null};
+      if (identity) {
+        try { result = await rpc('session', {}, access); }
+        catch (error) {
+          if (!await endBlockedSession(error)) throw error;
+          // The browser shows the reason on the login screen; the cookies are already cleared.
+          result = {user: null, authError: {code: error.code, message: error.message}};
+        }
+      }
       response = json({...result, user: await slimUser(result.user), googleEnabled: env.GOOGLE_LOGIN_ENABLED === 'true', googleOnly: false,
         passwordEnabled: true, registrationMode: 'admin', passwordRecovery: false});
+    } else if (path === '/api/auth/password' && method === 'POST') {
+      // Own password: Supabase Auth changes it with the user's JWT, then the RPC clears must_change_password.
+      await authenticate();
+      const data = await boundedJSON(request, 4000);
+      checkPassword(data.password);
+      const session = await rpc('session', {}, access);
+      // An older database has no mustChangePassword flag and no password-changed operation.
+      if (!session.user || !('mustChangePassword' in session.user)) throw migrationRequired(USERS_MIGRATION);
+      const changed = await provider('/auth/v1/user', {method: 'PUT', token: access, body: {password: data.password}});
+      if (!changed.ok) {
+        const code = changed.data?.error_code;
+        if (code === 'same_password') throw new APIError(400, 'Escolha uma senha diferente da atual.', 'SAME_PASSWORD');
+        if (code === 'weak_password') throw new APIError(400, 'Esta senha é muito fraca. Escolha outra mais longa e menos previsível.', 'WEAK_PASSWORD');
+        if (code === 'reauthentication_needed' || code === 'reauthentication_not_valid') {
+          throw new APIError(403, 'Por segurança, entre novamente antes de trocar a senha.', 'REAUTHENTICATION_REQUIRED');
+        }
+        if (changed.status === 429) throw new APIError(429, 'Muitas tentativas. Aguarde alguns minutos.');
+        if ([401, 403].includes(changed.status)) { outgoing.push(...clearSession()); throw new APIError(401, 'Sua sessão terminou. Entre novamente para continuar.'); }
+        throw new APIError(503, 'Não foi possível trocar a senha agora. Tente novamente.');
+      }
+      const result = await rpc('password-changed', {}, access);
+      response = json({ok: true, user: await slimUser(result.user)});
+    } else if ((path === '/api/admin/users' && ['GET', 'POST'].includes(method)) || (path === '/api/admin/changes' && method === 'GET')
+        || (ADMIN_USER_ROUTE.test(path) && (method === 'PATCH' ? !path.match(ADMIN_USER_ROUTE)[2] : method === 'POST' && path.match(ADMIN_USER_ROUTE)[2]))) {
+      // User management (docs/usuarios-permissoes.md). The database checks the approved super_admin on every call.
+      await authenticate();
+      const match = path.match(ADMIN_USER_ROUTE);
+      const pick = (source, keys) => Object.fromEntries(keys.filter(key => key in source).map(key => [key, source[key]]));
+      const query = keys => Object.fromEntries(keys.map(key => [key, url.searchParams.get(key)])
+        .filter(([, value]) => value !== null && value !== '').map(([key, value]) => [key, value.slice(0, 200)]));
+      if (path === '/api/admin/changes') response = json(await rpc('admin-changes', query(['limit']), access));
+      else if (path === '/api/admin/users' && method === 'GET') response = json(await rpc('admin-users', query(['q', 'role', 'status']), access));
+      else if (path === '/api/admin/users') {
+        const data = await boundedJSON(request, 4000);
+        response = json(await rpc('admin-user-create', pick(data, ['name', 'email', 'role']), access), 201);
+      } else if (method === 'PATCH') {
+        const data = await boundedJSON(request, 4000);
+        response = json(await rpc('admin-user-update', {...pick(data, ['name', 'role', 'mfaRequired']), id: match[1].toLowerCase()}, access));
+      } else {
+        await boundedJSON(request, 2000);
+        const operation = {'reset-password': 'admin-user-reset-password', remove: 'admin-user-remove', restore: 'admin-user-restore'}[match[2]];
+        response = json(await rpc(operation, {id: match[1].toLowerCase()}, access));
+      }
     } else if (path === '/api/auth/logout' && method === 'POST') {
       await authenticate(false);
       if (access) {
