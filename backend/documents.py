@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 
 from .db import all_rows, execute, one
-from .security import APIError, active_user, body, field, now
+from .security import APIError, active_user, body, can, field, now, require
 
 router = APIRouter(prefix="/api/documents", tags=["Documentos"])
 MAX_FILE = 10 * 1024 * 1024
@@ -104,7 +104,8 @@ def add_document(request: Request, data: dict = Depends(body)):
     try:
         with request.app.state.db.transaction() as conn:
             user = active_user(conn, request, lock=True)
-            if scope == "library" and user["role"] != "super_admin":
+            require(user, "document.add")
+            if scope == "library" and not can(user["role"], "document.library"):
                 raise APIError(403, "Somente o superadministrador pode cadastrar legislação geral.")
             lot_id, lot_name = None, None
             if scope == "lot":
@@ -184,6 +185,7 @@ def download(identifier: str, request: Request):
 def delete_document(identifier: str, request: Request):
     with request.app.state.db.transaction() as conn:
         user = active_user(conn, request, lock=True)
+        require(user, "document.add")
         params = (identifier,) if user["role"] == "super_admin" else (identifier, user["id"])
         where = "id=?" if user["role"] == "super_admin" else "id=? AND user_id=?"
         if not execute(conn, "DELETE FROM documents WHERE " + where, params).rowcount:

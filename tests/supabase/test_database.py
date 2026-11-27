@@ -47,11 +47,31 @@ def database():
         started = True
         dsn = f"host={folder} dbname=postgres"
         with psycopg.connect(dsn, autocommit=True) as conn:
+            # Minimal GoTrue shape: the first columns keep the positional inserts used by the tests;
+            # the rest mirror the Supabase Auth columns written by user management (202611270001).
             conn.execute("""
                 create role anon; create role authenticated;
                 create schema auth;
-                create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
-                create table auth.identities(user_id uuid references auth.users(id), provider text);
+                create schema extensions; create extension pgcrypto with schema extensions;
+                create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz,
+                  raw_user_meta_data jsonb, instance_id uuid, aud varchar(255), role varchar(255),
+                  encrypted_password varchar(255), raw_app_meta_data jsonb,
+                  created_at timestamptz default now(), updated_at timestamptz default now(),
+                  last_sign_in_at timestamptz, banned_until timestamptz,
+                  confirmation_token varchar(255), recovery_token varchar(255),
+                  email_change_token_new varchar(255), email_change varchar(255),
+                  email_change_token_current varchar(255) default '', reauthentication_token varchar(255) default '');
+                create unique index users_email_partial_key on auth.users(email);
+                create table auth.identities(user_id uuid references auth.users(id) on delete cascade, provider text,
+                  provider_id text, identity_data jsonb, id uuid primary key default gen_random_uuid(),
+                  last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
+                create table auth.sessions(id uuid primary key default gen_random_uuid(),
+                  user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz default now());
+                create table auth.refresh_tokens(id bigserial primary key, token varchar(255), user_id varchar(255),
+                  session_id uuid references auth.sessions(id) on delete cascade, revoked boolean default false);
+                create type auth.factor_status as enum ('unverified', 'verified');
+                create table auth.mfa_factors(id uuid primary key default gen_random_uuid(),
+                  user_id uuid not null references auth.users(id) on delete cascade, status auth.factor_status not null);
                 create function auth.uid() returns uuid language sql stable as
                   $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
             """)
@@ -75,7 +95,7 @@ def call(database, uid, operation, payload=None):
         ]
 
 
-def account(database, approved=False, admin=False, balance=0, google=False, confirmed=True):
+def account(database, approved=False, admin=False, balance=0, google=False, confirmed=True, role=None):
     uid = uuid4()
     with psycopg.connect(database) as conn:
         conn.execute(
@@ -94,7 +114,7 @@ def account(database, approved=False, admin=False, balance=0, google=False, conf
         with psycopg.connect(database) as conn:
             conn.execute(
                 "update viabil_private.profiles set role=%s,account_status='approved',balance=%s where id=%s",
-                ("super_admin" if admin else "user", balance, uid),
+                (role or ("super_admin" if admin else "user"), balance, uid),
             )
     return uid
 

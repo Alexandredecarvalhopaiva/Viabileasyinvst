@@ -232,7 +232,7 @@ const supabase = (ops = {}, other = () => assert.fail('Unexpected provider call'
   const fetcher = async (url, options) => {
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body;
     calls.push({url, options, body});
-    if (url.endsWith('/auth/v1/user')) return response(identity);
+    if (url.endsWith('/auth/v1/user') && (options.method || 'GET') === 'GET') return response(identity);
     if (url.endsWith('/rest/v1/rpc/viabil_api')) {
       const handler = ops[body.operation];
       if (!handler) return response({error: 'Recurso não encontrado.', status: 404});
@@ -525,4 +525,127 @@ test('GIS point proxy is public, validates the João Pessoa bounding box and onl
     assert.equal(failed.status, 503);
     assert.match(failed.headers.get('Cache-Control'), /no-store/);
   }
+});
+
+// ---------------------------------------------------------------- 2026-11 user management
+const userId = '0b5c9a1e-2f3d-4c5b-8a7e-1d2c3b4a5f60';
+test('Admin user routes map to the RPC operations with whitelisted payloads and the user JWT', async () => {
+  const seen = [];
+  const fake = supabase(Object.fromEntries(['admin-users', 'admin-user-create', 'admin-user-update', 'admin-user-reset-password',
+    'admin-user-remove', 'admin-user-restore', 'admin-changes'].map(op => [op, (payload, options) => {
+    seen.push([op, payload]); assert.equal(options.headers.Authorization, 'Bearer ' + tokens.access_token);
+    return op === 'admin-user-create' ? {user: {id: userId}, temporaryPassword: 'Tmp9xYz8wVu7tSr6', expiresAt: 1} : {ok: op};
+  }])));
+  const calls = [
+    [request('/api/admin/users?q=ana&role=corretor&status=&extra=1'), 200],
+    [request('/api/admin/users', 'POST', {name: 'Ana', email: 'ana@example.test', role: 'corretor', accountStatus: 'approved', password: 'x'}), 201],
+    [request(`/api/admin/users/${userId.toUpperCase()}`, 'PATCH', {name: 'Ana B', role: 'consulta', mfaRequired: true, email: 'other@example.test', id: 'forged'}), 200],
+    [request(`/api/admin/users/${userId}/reset-password`, 'POST', {}), 200],
+    [request(`/api/admin/users/${userId}/remove`, 'POST', {}), 200],
+    [request(`/api/admin/users/${userId}/restore`, 'POST', {}), 200],
+    [request('/api/admin/changes?limit=20'), 200],
+  ];
+  for (const [req, status] of calls) {
+    const res = await supabaseAPI(req, env, fake.fetcher);
+    assert.equal(res.status, status);
+    assert.match(res.headers.get('Cache-Control'), /no-store/);
+  }
+  assert.deepEqual(seen, [
+    ['admin-users', {q: 'ana', role: 'corretor'}],
+    ['admin-user-create', {name: 'Ana', email: 'ana@example.test', role: 'corretor'}],
+    ['admin-user-update', {name: 'Ana B', role: 'consulta', mfaRequired: true, id: userId}],
+    ['admin-user-reset-password', {id: userId}],
+    ['admin-user-remove', {id: userId}],
+    ['admin-user-restore', {id: userId}],
+    ['admin-changes', {limit: '20'}],
+  ]);
+  for (const [path, method] of [['/api/admin/users/not-a-uuid/remove', 'POST'], [`/api/admin/users/${userId}/remove`, 'PATCH'], [`/api/admin/users/${userId}`, 'POST']]) {
+    const res = await supabaseAPI(request(path, method, {}), env, fake.fetcher);
+    assert.equal(res.status, 404, path + ' ' + method);
+  }
+  const csrf = await supabaseAPI(request('/api/admin/users', 'POST', {}, {Origin: 'https://evil.test'}), env, () => assert.fail('Must not fetch'));
+  assert.equal(csrf.status, 403);
+});
+
+test('Admin user routes pass database errors through and answer MIGRATION_REQUIRED on an older database', async () => {
+  const denied = await supabaseAPI(request('/api/admin/users'), env, supabase({'admin-users': () => ({error: 'Este recurso exige acesso de superadministrador.', status: 403, code: 'ADMIN_REQUIRED'})}).fetcher);
+  assert.equal(denied.status, 403); assert.equal((await denied.json()).code, 'ADMIN_REQUIRED');
+  const duplicate = await supabaseAPI(request('/api/admin/users', 'POST', {name: 'Ana', email: 'a@example.test', role: 'corretor'}), env,
+    supabase({'admin-user-create': () => ({error: 'Já existe uma conta com este e-mail.', status: 409, code: 'EMAIL_TAKEN'})}).fetcher);
+  assert.equal(duplicate.status, 409); assert.equal((await duplicate.json()).code, 'EMAIL_TAKEN');
+  for (const [path, method] of [['/api/admin/users', 'GET'], ['/api/admin/changes', 'GET'], [`/api/admin/users/${userId}/remove`, 'POST']]) {
+    const res = await supabaseAPI(request(path, method, method === 'GET' ? undefined : {}), env, supabase({}).fetcher);
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.equal(body.code, 'MIGRATION_REQUIRED'); assert.match(body.error, /202611270001/);
+  }
+});
+
+test('PASSWORD_CHANGE_REQUIRED from the database blocks data routes with 403', async () => {
+  const blocked = () => ({error: 'Crie sua senha para continuar.', status: 403, code: 'PASSWORD_CHANGE_REQUIRED'});
+  const fake = supabase({'studies-summary': blocked, studies: blocked, documents: blocked, overview: blocked});
+  for (const path of ['/api/studies', '/api/documents', '/api/admin/overview']) {
+    const res = await supabaseAPI(request(path), env, fake.fetcher);
+    assert.equal(res.status, 403, path); assert.equal((await res.json()).code, 'PASSWORD_CHANGE_REQUIRED');
+  }
+});
+
+test('POST /api/auth/password validates, changes the Auth password with the user JWT and clears the flag', async () => {
+  const order = [];
+  const fake = supabase({
+    session: () => { order.push('session'); return {user: {id: identity.id, mustChangePassword: true}}; },
+    'password-changed': () => { order.push('password-changed'); return {ok: true, user: {id: identity.id, mustChangePassword: false}}; },
+  }, (url, options, body) => {
+    assert.equal(url, env.SUPABASE_URL + '/auth/v1/user'); assert.equal(options.method, 'PUT');
+    assert.equal(options.headers.Authorization, 'Bearer ' + tokens.access_token);
+    assert.deepEqual(body, {password: 'NovaSenha2026'}); order.push('put');
+    return response({id: identity.id});
+  });
+  const res = await supabaseAPI(request('/api/auth/password', 'POST', {password: 'NovaSenha2026'}), env, fake.fetcher);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true); assert.equal(body.user.mustChangePassword, false);
+  assert.deepEqual(order, ['session', 'put', 'password-changed']);
+  assert.doesNotMatch(JSON.stringify(body), /NovaSenha2026/);
+  for (const password of ['curta1', 'semnumerosaqui', '1234567890123', 'a1'.repeat(40), 12345678901]) {
+    const weak = await supabaseAPI(request('/api/auth/password', 'POST', {password}), env, supabase({}, () => assert.fail('No Auth call')).fetcher);
+    assert.equal(weak.status, 400); assert.equal((await weak.json()).code, 'WEAK_PASSWORD');
+  }
+  const anonymous = await supabaseAPI(request('/api/auth/password', 'POST', {password: 'NovaSenha2026'}, {Cookie: ''}), env, () => assert.fail('No session'));
+  assert.equal(anonymous.status, 401);
+});
+
+test('Password change maps Supabase Auth errors and refuses an older database before touching Auth', async () => {
+  for (const [code, status, expected] of [['same_password', 422, 'SAME_PASSWORD'], ['weak_password', 422, 'WEAK_PASSWORD'], ['reauthentication_needed', 400, 'REAUTHENTICATION_REQUIRED']]) {
+    const fake = supabase({session: () => ({user: {id: identity.id, mustChangePassword: true}}), 'password-changed': () => assert.fail('Not changed')},
+      () => response({code: status, error_code: code, msg: 'provider-detail'}, status));
+    const res = await supabaseAPI(request('/api/auth/password', 'POST', {password: 'NovaSenha2026'}), env, fake.fetcher);
+    const body = await res.json();
+    assert.equal(body.code, expected); assert.doesNotMatch(JSON.stringify(body), /provider-detail/);
+  }
+  const old = supabase({session: () => ({user: {id: identity.id, accountStatus: 'approved'}})}, () => assert.fail('Must not change the password'));
+  const res = await supabaseAPI(request('/api/auth/password', 'POST', {password: 'NovaSenha2026'}), env, old.fetcher);
+  assert.equal(res.status, 503); assert.equal((await res.json()).code, 'MIGRATION_REQUIRED');
+});
+
+test('Removed accounts and expired temporary passwords end the session at login and session check', async () => {
+  for (const code of ['ACCOUNT_REMOVED', 'TEMP_PASSWORD_EXPIRED']) {
+    const message = code === 'ACCOUNT_REMOVED' ? 'Seu acesso foi removido. Fale com o administrador.' : 'Sua senha temporária venceu. Peça uma nova ao administrador.';
+    let loggedOut = 0;
+    const other = url => { if (url.includes('grant_type=password')) return response(tokens); assert.match(url, /\/logout\?scope=local$/); loggedOut++; return new Response(null, {status: 204}); };
+    const login = await supabaseAPI(request('/api/auth/login', 'POST', {email: 'person@example.test', password: 'Tmp9xYz8wVu7tSr6'}), env,
+      supabase({session: () => ({error: message, status: 403, code})}, other).fetcher);
+    assert.equal(login.status, 403);
+    assert.deepEqual(await login.json(), {error: message, code});
+    assert.ok(login.headers.getSetCookie().every(value => value.includes('Max-Age=0')));
+    const session = await supabaseAPI(request('/api/auth/session'), env, supabase({session: () => ({error: message, status: 403, code})}, other).fetcher);
+    assert.equal(session.status, 200);
+    const body = await session.json();
+    assert.equal(body.user, null); assert.deepEqual(body.authError, {code, message});
+    assert.ok(session.headers.getSetCookie().every(value => value.includes('Max-Age=0')));
+    assert.equal(loggedOut, 2);
+  }
+  const banned = await supabaseAPI(request('/api/auth/login', 'POST', {email: 'person@example.test', password: 'whatever-1'}), env,
+    async () => response({error_code: 'user_banned', msg: 'User is banned'}, 400));
+  assert.equal(banned.status, 403); assert.equal((await banned.json()).code, 'ACCOUNT_REMOVED');
 });

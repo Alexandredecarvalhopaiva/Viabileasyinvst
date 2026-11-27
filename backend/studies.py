@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from .db import all_rows, execute, one
-from .security import APIError, active_user, body, compact, digest, finite, now, token, usage
+from .security import APIError, active_user, body, compact, digest, finite, now, require, token, usage
 
 router = APIRouter(prefix="/api", tags=["Estudos e usos"])
 RESULT_KEYS = ("residual", "residualPV", "vgv", "units", "computable", "ca", "height")
@@ -294,6 +294,7 @@ def save_study(identifier: str, request: Request, data: dict = Depends(body)):
     with db.transaction() as conn:
         # Lock the owner for the full save/debit transaction, including on PostgreSQL.
         user = active_user(conn, request, lock=True)
+        require(user, "study.save")
         existing = one(
             conn,
             "SELECT payload,last_opened_at FROM studies WHERE user_id=? AND id=?",
@@ -355,6 +356,7 @@ def delete_study(identifier: str, request: Request):
     study_id(identifier)
     with request.app.state.db.transaction() as conn:
         user = active_user(conn, request, lock=True)
+        require(user, "study.save")
         deleted = execute(conn, "DELETE FROM studies WHERE user_id=? AND id=?", (user["id"], identifier))
         if not deleted.rowcount:
             raise APIError(404, "Estudo não encontrado na sua conta.")
@@ -393,6 +395,7 @@ def own_study(conn, user, identifier):
 def create_share(identifier: str, request: Request, data: dict = Depends(body)):
     with request.app.state.db.transaction() as conn:
         user = active_user(conn, request, lock=True)
+        require(user, "study.share")
         row = own_study(conn, user, identifier)
         stamp = now()
         active = one(
@@ -441,6 +444,7 @@ def revoke_share(identifier: str, share_id: str, request: Request):
     share_id = share_id.lower()
     with request.app.state.db.transaction() as conn:
         user = active_user(conn, request, lock=True)
+        require(user, "study.share")
         own_study(conn, user, identifier)
         revoked = execute(
             conn,

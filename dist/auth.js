@@ -74,7 +74,7 @@
     publicSite.hidden = true;
     root.hidden = false;
     renderGate();
-    document.title = ({login:'Entrar',register:'Criar conta',forgot:'Recuperar senha',sent:'Confira seu e-mail',reset:'Nova senha',expired:'Solicitar novo link',pending:'Cadastro em análise',rejected:'Cadastro não aprovado',offline:'Conectar'})[mode] + ' | ViabilEasy';
+    document.title = ({login:'Entrar',register:'Criar conta',forgot:'Recuperar senha',sent:'Confira seu e-mail',reset:'Nova senha',expired:'Solicitar novo link',pending:'Cadastro em análise',rejected:'Cadastro não aprovado',offline:'Conectar',password:'Crie sua senha'})[mode] + ' | ViabilEasy';
     if (notice) message(root, notice, good);
     window.scrollTo({top:0,behavior:'instant'});
     root.querySelector('h1')?.focus({ preventScroll: true });
@@ -91,18 +91,28 @@
         resetWorkspace(); render();
         gate('login', 'Sua sessão terminou. Entre novamente para continuar.');
       }
+      // Temporary password still active: every data route answers 403 until the person creates a password.
+      if (response.status === 403 && body.code === 'PASSWORD_CHANGE_REQUIRED' && user && screen !== 'password') {
+        user.mustChangePassword = true; gate('password');
+      }
       throw Object.assign(Error(body.error || 'Não foi possível concluir agora. Tente novamente.'), {code:body.code});
     }
     return body;
   }
+  const PASSWORD_RULES = [['length', 'Pelo menos 10 caracteres'], ['letter', 'Pelo menos uma letra'], ['digit', 'Pelo menos um número']];
+  const passwordRule = (key, value = '') => key === 'length' ? value.length >= 10 && new TextEncoder().encode(value).length <= 72
+    : key === 'letter' ? /\p{L}/u.test(value) : /\d/.test(value);
   const passwordIcon = revealed => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${revealed ? '<path d="m3 3 18 18M10.6 5.1A11 11 0 0 1 12 5c6.5 0 10 7 10 7a17.4 17.4 0 0 1-3 3.8M6.1 6.1A18 18 0 0 0 2 12s3.5 7 10 7a10.9 10.9 0 0 0 5.2-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'}</svg>`;
-  const passwordField = (label, id, confirm = false) => `<div class="auth-field"><label for="${id}">${label}</label><span class="auth-password"><input id="${id}" name="${confirm ? 'confirmation' : 'password'}" type="password" autocomplete="${screen === 'login' ? 'current-password' : 'new-password'}" ${screen !== 'login' ? 'minlength="12"' : ''} maxlength="128" required aria-describedby="${screen !== 'login' ? 'password-hint' : 'auth-feedback'}"><button type="button" data-password="${id}" data-password-label="${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-label="Mostrar ${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-controls="${id}" title="Mostrar ${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-pressed="false">${passwordIcon(false)}</button></span></div>`;
+  const passwordField = (label, id, confirm = false) => `<div class="auth-field"><label for="${id}">${label}</label><span class="auth-password"><input id="${id}" name="${confirm ? 'confirmation' : 'password'}" type="password" autocomplete="${screen === 'login' ? 'current-password' : 'new-password'}" ${screen !== 'login' ? `minlength="${screen === 'password' ? 10 : 12}"` : ''} maxlength="128" required aria-describedby="${screen !== 'login' ? 'password-hint' : 'auth-feedback'}"><button type="button" data-password="${id}" data-password-label="${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-label="Mostrar ${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-controls="${id}" title="Mostrar ${confirm ? 'confirmação de senha' : label.toLowerCase()}" aria-pressed="false">${passwordIcon(false)}</button></span></div>`;
   const googleButton = `<button type="button" class="auth-google" data-auth-google>${googleMark}<span>Continuar com Google</span></button>`;
   const emailField = `<label class="auth-field" for="auth-email">E-mail<input id="auth-email" name="email" type="email" autocomplete="email" placeholder="voce@exemplo.com" maxlength="254" required></label>`;
   function renderGate() {
     clearInterval(timer);
     let content = '';
-    if (config.registrationMode === 'admin' && ['login','register','forgot','reset','expired','sent'].includes(screen)) {
+    if (screen === 'password') {
+      // Mandatory first access (or reset by the administrator): the only way out is "Sair".
+      content = `<div class="auth-kicker">PRIMEIRO ACESSO</div><h1 tabindex="-1">Crie sua senha.</h1><p class="auth-intro">${user?.name ? `Olá, ${escape(user.name.trim().split(/\s+/)[0])}. ` : ''}Você entrou com uma senha temporária. Para continuar, escolha uma senha só sua.</p><form id="auth-form" data-mode="password">${passwordField('Nova senha', 'new-password')}<ul class="auth-hint password-rules" id="password-hint" aria-live="polite" style="list-style:none;margin:var(--c-s2,8px) 0;padding:0;display:grid;gap:4px;color:var(--c-ink-muted)">${PASSWORD_RULES.map(([key, text]) => `<li data-rule="${key}" data-ok="false"><span aria-hidden="true">○</span> ${text}</li>`).join('')}</ul>${passwordField('Confirme a nova senha', 'new-confirm', true)}<p id="auth-feedback" data-auth-message class="auth-message" role="alert" hidden></p><button type="submit" class="btn primary auth-primary">Salvar minha senha<span aria-hidden="true">→</span></button></form><p class="auth-footnote">${user?.tempPasswordExpiresAt ? `A senha temporária vale até ${escape(new Date(user.tempPasswordExpiresAt).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'}))}. ` : ''}<button type="button" class="auth-text" data-auth-signout>Sair</button></p>`;
+    } else if (config.registrationMode === 'admin' && ['login','register','forgot','reset','expired','sent'].includes(screen)) {
       if (screen === 'login') {
         content = `<div class="auth-kicker">SEU ESPAÇO DE POSSIBILIDADES</div><h1 tabindex="-1">Entre na sua conta.</h1><p class="auth-intro">Use o e-mail e a senha cadastrados para acessar seus estudos.</p><form id="auth-form" data-mode="login">${emailField}${passwordField('Senha', 'auth-password')}<div class="auth-options"><label><input name="remember" type="checkbox"> Manter conectado</label><button type="button" data-auth-view="forgot">Esqueci minha senha</button></div><p id="auth-feedback" data-auth-message class="auth-message" role="alert" hidden></p><button type="submit" class="auth-primary">Entrar na minha conta<span aria-hidden="true">→</span></button></form><p class="auth-footnote">Ainda não tem acesso? <button type="button" class="auth-text" data-auth-view="register">Saiba como solicitar</button></p>`;
       } else {
@@ -130,7 +140,7 @@
     } else {
       content = '<h1 tabindex="-1">Não foi possível conectar.</h1><p class="auth-intro">Confira se o servidor está disponível e tente novamente.</p><button type="button" class="auth-primary" data-auth-retry>Tentar novamente</button>';
     }
-    root.innerHTML = `<div class="auth-layout"><aside class="auth-story"><a class="auth-wordmark" href="/" aria-label="ViabilEasy início">Viabil<span>Easy</span><i></i></a><div class="auth-story-copy"><span class="auth-kicker">INTELIGÊNCIA URBANÍSTICA</span><h2>Cada terreno,<br>um mundo de<br><em>possibilidades.</em></h2><p>Explore o potencial construtivo, imagine cenários e mantenha suas ideias no mesmo lugar.</p><div class="auth-illustration" aria-hidden="true"><div class="auth-orbit"></div><div class="auth-building one"></div><div class="auth-building two"></div><div class="auth-building three"></div><span class="auth-plot"></span><span class="auth-pin">+</span></div></div><div class="auth-story-footer"><span class="auth-status-dot"></span> Seu próximo projeto começa aqui.</div></aside><main class="auth-main"><a href="/" class="auth-wordmark auth-mobile-wordmark">Viabil<span>Easy</span><i></i></a><div class="auth-card"><button type="button" class="auth-dismiss" data-auth-dismiss>← Voltar ao site</button>${content}</div><p class="auth-bottom">ViabilEasy · Mais clareza para construir possibilidades.</p></main></div>`;
+    root.innerHTML = `<div class="auth-layout"><aside class="auth-story"><a class="auth-wordmark" href="/" aria-label="ViabilEasy início">Viabil<span>Easy</span><i></i></a><div class="auth-story-copy"><span class="auth-kicker">INTELIGÊNCIA URBANÍSTICA</span><h2>Cada terreno,<br>um mundo de<br><em>possibilidades.</em></h2><p>Explore o potencial construtivo, imagine cenários e mantenha suas ideias no mesmo lugar.</p><div class="auth-illustration" aria-hidden="true"><div class="auth-orbit"></div><div class="auth-building one"></div><div class="auth-building two"></div><div class="auth-building three"></div><span class="auth-plot"></span><span class="auth-pin">+</span></div></div><div class="auth-story-footer"><span class="auth-status-dot"></span> Seu próximo projeto começa aqui.</div></aside><main class="auth-main"><a href="/" class="auth-wordmark auth-mobile-wordmark">Viabil<span>Easy</span><i></i></a><div class="auth-card">${screen === 'password' ? '' : '<button type="button" class="auth-dismiss" data-auth-dismiss>← Voltar ao site</button>'}${content}</div><p class="auth-bottom">ViabilEasy · Mais clareza para construir possibilidades.</p></main></div>`;
     const input = root.querySelector('#auth-email');
     if (input && sentEmail) input.value = sentEmail;
   }
@@ -151,6 +161,7 @@
       gate(account?.accountStatus === 'rejected' ? 'rejected' : 'pending');
       return;
     }
+    if (account.mustChangePassword) { user = account; resetWorkspace(); syncProfile(); gate('password'); return; }
     user = account;
     resetWorkspace();
     window.ViabilUsage?.set(user.usage,user.id);
@@ -210,6 +221,12 @@
     const target = event.target.closest('button');
     if (!target || busy) return;
     if (target.hasAttribute('data-auth-dismiss')) return showPublic();
+    if (target.hasAttribute('data-auth-signout')) {
+      busy = true;
+      try { await request('/api/auth/logout', 'POST', {}); } catch {}
+      finally { busy = false; }
+      user = null; showPublic(); return;
+    }
     if (target.dataset.authView) return gate(target.dataset.authView);
     if (target.hasAttribute('data-password')) {
       const field = document.getElementById(target.dataset.password), visible = field.type === 'password';
@@ -241,6 +258,11 @@
       if (mode === 'forgot') {
         sentEmail = values.email;
         await request('/api/auth/forgot-password', 'POST', { email: sentEmail }); gate('sent');
+      } else if (mode === 'password') {
+        const missing = PASSWORD_RULES.find(([key]) => !passwordRule(key, values.password));
+        if (missing) throw Error('A nova senha precisa ter ' + missing[1].toLowerCase() + '.');
+        const result = await changePassword(values.password);
+        await enter(result.user || (await request('/api/auth/session')).user);
       } else if (mode === 'reset') {
         const result = await request('/api/auth/reset-password', 'POST', { token: resetToken, password: values.password });
         user = null; clearStudies(); resetToken = ''; gate('login', result.message, true);
@@ -251,6 +273,15 @@
       }
     } catch (e) { if (e.code === 'ACCOUNT_PENDING' || e.code === 'ACCOUNT_REJECTED') { user = null; resetWorkspace(); syncProfile(); gate(e.code === 'ACCOUNT_PENDING' ? 'pending' : 'rejected'); } else message(root, e.message); }
     finally { busy = false; button.disabled = false; button.innerHTML = label; form.removeAttribute('aria-busy'); }
+  });
+  root.addEventListener('input', event => {
+    if (event.target.id !== 'new-password') return;
+    for (const item of root.querySelectorAll('[data-rule]')) {
+      const ok = passwordRule(item.dataset.rule, event.target.value);
+      item.dataset.ok = String(ok);
+      item.style.color = ok ? 'var(--c-positive, inherit)' : '';
+      item.querySelector('span').textContent = ok ? '✓' : '○';
+    }
   });
   profile.addEventListener('click', async event => {
     const button = event.target.closest('button');
@@ -326,6 +357,7 @@
     try {
       const session = await request('/api/auth/session');
       if (!session.user || session.user.id !== user.id) { user = null; syncProfile(); resetWorkspace(); render(); gate('login', 'Sua sessão mudou. Entre novamente para continuar.'); }
+      else if (session.user.mustChangePassword) { user = session.user; if (screen !== 'password' || document.body.dataset.auth !== 'signin') gate('password'); }
       else { const changed=session.user.role!==user.role; user=session.user; syncProfile(); if(changed){if((state.page==='admin'||state.page==='users')&&user.role!=='super_admin')state.page='overview';render();} }
     } catch {}
   });
@@ -345,8 +377,28 @@
     if (user?.id !== accountId) throw Error('A sessão mudou. Entre novamente.');
     return study;
   }
+  // Own password: {ok:true, user}. Same rules as the Worker (10 to 72 characters, letters and digits).
+  async function changePassword(password) {
+    const result = await request('/api/auth/password', 'POST', { password });
+    if (result.user && user) user = {...user, ...result.user};
+    return result;
+  }
+  const adminUsers = id => '/api/admin/users' + (id ? '/' + encodeURIComponent(id) : '');
+  // User management (super_admin only): shapes in docs/usuarios-permissoes.md.
+  const users = {
+    list: ({q = '', role = '', status = ''} = {}) => request(adminUsers() + '?' + new URLSearchParams(Object.entries({q, role, status}).filter(([, v]) => v))),
+    create: data => request(adminUsers(), 'POST', { name: data.name, email: data.email, role: data.role }),
+    update: (id, data) => request(adminUsers(id), 'PATCH', data),
+    resetPassword: id => request(adminUsers(id) + '/reset-password', 'POST', {}),
+    remove: id => request(adminUsers(id) + '/remove', 'POST', {}),
+    restore: id => request(adminUsers(id) + '/restore', 'POST', {}),
+    changes: (limit = 50) => request('/api/admin/changes?limit=' + encodeURIComponent(limit)).then(data => data.changes),
+  };
   window.ViabilAuth = {
     openProfile,
+    users,
+    changePassword,
+    can: permission => Boolean(user?.permissions?.includes(permission)),
     loadAllStudies,
     listStudies,
     openStudy,
@@ -396,6 +448,8 @@
         catch { resetToken = ''; gate('expired'); }
       } else if (errorCode === 'approval_pending' || errorCode === 'approval_rejected') {
         gate(errorCode === 'approval_pending' ? 'pending' : 'rejected');
+      } else if (session.authError) {
+        gate('login', session.authError.message);
       } else if (session.user) {
         await enter(session.user);
         if (errorCode) { openProfile(); message(profile, googleError(errorCode)); }

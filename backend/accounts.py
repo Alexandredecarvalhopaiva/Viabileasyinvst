@@ -17,6 +17,7 @@ from .db import all_rows, execute, one
 from .security import (
     APIError,
     active_user,
+    audit,
     body,
     cookie,
     digest,
@@ -26,6 +27,8 @@ from .security import (
     issue_session,
     matches,
     now,
+    own_password_of,
+    password_gate,
     password_of,
     photo_of,
     public_user,
@@ -48,6 +51,9 @@ def auth_rate(request, label, maximum, duration):
 
 
 def approval_error(user):
+    if user["account_status"] == "removed":
+        raise APIError(403, "Seu acesso foi removido. Fale com o administrador.", "ACCOUNT_REMOVED")
+    password_gate(user, password_change=True)
     if user["account_status"] != "approved":
         rejected = user["account_status"] == "rejected"
         raise APIError(
@@ -62,10 +68,52 @@ def approval_error(user):
 @router.get("/auth/session")
 def session(request: Request):
     with request.app.state.db.engine.connect() as conn:
-        user = active_user(conn, request, required=False)
+        try:
+            user = active_user(conn, request, required=False, password_change=True)
+        except APIError as error:
+            if error.code != "TEMP_PASSWORD_EXPIRED":
+                raise
+            response = JSONResponse(
+                {
+                    "user": None,
+                    "authError": {"code": error.code, "message": error.message},
+                    "googleEnabled": request.app.state.settings.google_enabled,
+                }
+            )
+            cookie(request, response, "viabileasy_session", "", 0)
+            return response
         return {
             "user": public_user(conn, user) if user else None,
             "googleEnabled": request.app.state.settings.google_enabled,
+        }
+
+
+@router.post("/auth/password")
+def change_password(request: Request, data: dict = Depends(body)):
+    """Own password (also the mandatory change after a temporary one). Other sessions are ended."""
+    password = own_password_of(data.get("password"))
+    encoded = hash_password(password)
+    db = request.app.state.db
+    with db.transaction() as conn:
+        user = active_user(conn, request, lock=True, password_change=True)
+        if matches(password, user["password_hash"]):
+            raise APIError(400, "Escolha uma senha diferente da atual.", "SAME_PASSWORD")
+        execute(
+            conn,
+            "UPDATE users SET password_hash=?,must_change_password=0,temp_password_expires_at=NULL,updated_at=? WHERE id=?",
+            (encoded, now(), user["id"]),
+        )
+        execute(conn, "DELETE FROM sessions WHERE user_id=? AND hash<>?", (user["id"], session_hash(request)))
+        audit(
+            conn,
+            user["id"],
+            "user.password_changed",
+            user["id"],
+            {"name": user["name"], "email": user["email"]},
+        )
+        return {
+            "ok": True,
+            "user": public_user(conn, one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))),
         }
 
 
@@ -198,7 +246,7 @@ def reset_password(request: Request, data: dict = Depends(body)):
         current = reset_record(conn, data)
         execute(
             conn,
-            "UPDATE users SET password_hash=?,updated_at=? WHERE id=?",
+            "UPDATE users SET password_hash=?,must_change_password=0,temp_password_expires_at=NULL,updated_at=? WHERE id=?",
             (encoded, now(), current["user_id"]),
         )
         for name in ("resets", "sessions", "oauth"):

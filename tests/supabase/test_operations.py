@@ -31,7 +31,7 @@ def test_ready_reads_a_table_and_share_function_is_anonymous(database):
         conn.execute("set local role anon")
         assert conn.execute("select public.viabil_ready()").fetchone()[0] == {
             "status": "ready",
-            "schema": "202611260001",
+            "schema": "202611270001",
         }
         assert conn.execute("select public.viabil_share(%s)", ("x",)).fetchone()[0]["status"] == 400
         for sql in [

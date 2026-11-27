@@ -72,6 +72,93 @@ def matches(password, encoded):
     return hmac.compare_digest(derived, bytes.fromhex(expected)) and bool(encoded)
 
 
+# Profiles and permissions: same matrix as viabil_private.can (docs/usuarios-permissoes.md).
+ROLES = {
+    "super_admin": "Superadmin",
+    "corretor": "Corretor",
+    "incorporadora": "Incorporadora",
+    "arquiteto": "Arquiteto",
+    "consulta": "Consulta",
+    "user": "Usuário",
+}
+PERMISSIONS = [
+    "study.save",
+    "study.share",
+    "document.add",
+    "document.library",
+    "admin.users",
+    "admin.overview",
+]
+WRITER = {"study.save", "study.share", "document.add"}
+TEMPORARY_PASSWORD_MS = 48 * 3600 * 1000
+TEMPORARY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+
+
+def can(role, permission):
+    if role == "super_admin":
+        return permission in PERMISSIONS
+    return role in ("user", "corretor", "incorporadora", "arquiteto") and permission in WRITER
+
+
+def permissions_of(user):
+    if user["account_status"] != "approved":
+        return []
+    return [permission for permission in PERMISSIONS if can(user["role"], permission)]
+
+
+def require(user, permission):
+    if not can(user["role"], permission):
+        raise APIError(
+            403,
+            f"O perfil {ROLES.get(user['role'], user['role'])} permite abrir estudos e simular, "
+            "mas não salvar, compartilhar nem anexar documentos.",
+            "PERMISSION_DENIED",
+        )
+
+
+def temporary_password():
+    """18 characters without look-alikes (~104 bits) containing upper, lower and digits."""
+    while True:
+        secret = "".join(secrets.choice(TEMPORARY_ALPHABET) for _ in range(18))
+        if re.search("[A-Z]", secret) and re.search("[a-z]", secret) and re.search("[0-9]", secret):
+            return secret
+
+
+def own_password_of(value):
+    if (
+        not isinstance(value, str)
+        or len(value) < 10
+        or len(value.encode()) > 72
+        or not re.search(r"[^\W\d_]", value)
+        or not re.search(r"\d", value)
+    ):
+        raise APIError(
+            400, "A senha precisa ter de 10 a 72 caracteres, com letras e números.", "WEAK_PASSWORD"
+        )
+    return value
+
+
+def audit(conn, actor_id, action, target=None, details=None):
+    execute(
+        conn,
+        "INSERT INTO audit_log(id,actor_id,action,target,details,created_at) VALUES(?,?,?,?,?,?)",
+        (secrets.token_hex(16), actor_id, action, target, compact(details or {}), now()),
+    )
+
+
+def password_gate(user, password_change=False):
+    """Temporary password: expired blocks everything; active allows only session, logout and the change."""
+    if not user or not user.get("must_change_password"):
+        return
+    expires = user.get("temp_password_expires_at")
+    if expires is not None and expires <= now():
+        raise APIError(
+            403, "Sua senha temporária venceu. Peça uma nova ao administrador.", "TEMP_PASSWORD_EXPIRED"
+        )
+    if not password_change:
+        raise APIError(403, "Crie sua senha para continuar.", "PASSWORD_CHANGE_REQUIRED")
+
+
 def rate(db, key, maximum, duration):
     timestamp = now()
     with db.transaction() as conn:
@@ -92,7 +179,7 @@ def session_hash(request):
     return digest(request.cookies.get("viabileasy_session", ""))
 
 
-def active_user(conn, request, required=True, lock=False):
+def active_user(conn, request, required=True, lock=False, password_change=False):
     user = one(
         conn,
         """SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id
@@ -105,13 +192,14 @@ def active_user(conn, request, required=True, lock=False):
             user = None
     if required and not user:
         raise APIError(401, "Sua sessão terminou. Entre novamente para continuar.")
+    password_gate(user, password_change)
     return user
 
 
-def admin_user(conn, request, lock=False):
+def admin_user(conn, request, lock=False, permission="admin.overview"):
     user = active_user(conn, request, lock=lock)
-    if user["role"] != "super_admin":
-        raise APIError(403, "Este recurso exige acesso de superadministrador.")
+    if not can(user["role"], permission):
+        raise APIError(403, "Este recurso exige acesso de superadministrador.", "ADMIN_REQUIRED")
     return user
 
 
@@ -133,6 +221,11 @@ def public_user(conn, user):
         "email": user["email"],
         "name": user["name"],
         "role": user["role"],
+        "roleLabel": ROLES.get(user["role"], user["role"]),
+        "permissions": permissions_of(user),
+        "mustChangePassword": bool(user.get("must_change_password")),
+        "tempPasswordExpiresAt": user.get("temp_password_expires_at"),
+        "mfaRequired": bool(user.get("mfa_required")),
         "accountStatus": user["account_status"],
         "usage": usage(conn, user)
         if user["account_status"] == "approved"
