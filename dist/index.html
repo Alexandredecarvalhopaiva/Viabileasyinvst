@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./legacy.css">
   <link rel="stylesheet" href="./cota.css">
   <link rel="stylesheet" href="./app-layout.css">
+  <link rel="stylesheet" href="./users.css">
 </head>
 <body data-prototype="true" data-auth="guest">
   <div id="public-site">
@@ -163,6 +164,7 @@
           <button data-mobile-destination="documents" class="glass-function"><span class="glass-function-icon"><span data-icon="upload"></span></span><span><strong>Documentos oficiais</strong><small>Anexe leis, certidões e plantas</small></span></button>
           <button data-mobile-destination="sources" class="glass-function"><span class="glass-function-icon"><span data-icon="book"></span></span><span><strong>Fontes e legislação</strong><small>Consulte as referências</small></span></button>
           <button data-mobile-destination="admin" class="glass-function" data-admin-nav hidden><span class="glass-function-icon"><span data-icon="shield"></span></span><span><strong>Administração</strong><small>Visão superadministrador</small></span></button>
+          <button data-mobile-destination="users" class="glass-function" data-admin-nav hidden><span class="glass-function-icon"><span data-icon="lock"></span></span><span><strong>Usuários e permissões</strong><small>Contas, perfis e acessos</small></span></button>
           <button data-mobile-destination="overview" class="glass-function"><span class="glass-function-icon"><span data-icon="grid"></span></span><span><strong>Visão geral</strong><small>Seu espaço de trabalho</small></span></button>
         </nav>
         <div class="glass-menu-footer"><button data-action="about"><span data-icon="help"></span>Ajuda</button></div>
@@ -176,6 +178,7 @@
         <button data-page="documents"><span data-icon="upload"></span>Documentos</button>
         <button data-page="sources"><span data-icon="book"></span>Legislação</button>
         <button data-page="admin" data-admin-nav hidden><span data-icon="shield"></span>Administração</button>
+        <button data-page="users" data-admin-nav hidden><span data-icon="lock"></span>Usuários e permissões</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="region-card"><span class="region-pulse"></span><div><strong>João Pessoa, PB</strong><small>Recorte inicial do produto</small></div><span data-icon="pin"></span></div>
@@ -233,6 +236,7 @@
   <script src="./usage.js"></script>
   <script src="./documents.js"></script>
   <script src="./admin.js"></script>
+  <script src="./users.js"></script>
   <script src="./auth.js"></script>
   <script src="./ui-navigation.js"></script>
   <script type="module" src="./experience3d/controller.js"></script>

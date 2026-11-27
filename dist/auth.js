@@ -326,7 +326,7 @@
     try {
       const session = await request('/api/auth/session');
       if (!session.user || session.user.id !== user.id) { user = null; syncProfile(); resetWorkspace(); render(); gate('login', 'Sua sessão mudou. Entre novamente para continuar.'); }
-      else { const changed=session.user.role!==user.role; user=session.user; syncProfile(); if(changed){if(state.page==='admin'&&user.role!=='super_admin')state.page='overview';render();} }
+      else { const changed=session.user.role!==user.role; user=session.user; syncProfile(); if(changed){if((state.page==='admin'||state.page==='users')&&user.role!=='super_admin')state.page='overview';render();} }
     } catch {}
   });
   // Legacy format on demand: every study with its complete payload (GET /api/studies?full=1).
