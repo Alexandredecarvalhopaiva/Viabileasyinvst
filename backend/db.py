@@ -3,6 +3,7 @@
 Table names and password/session formats preserve the existing Node database.
 """
 
+import re
 from contextlib import contextmanager
 
 from sqlalchemy import (
@@ -24,6 +25,9 @@ from sqlalchemy import (
 )
 
 metadata = MetaData()
+# Same profiles and states as supabase/migrations/202611270001_usuarios.sql.
+ROLE_CHECK = "role IN ('user','super_admin','corretor','incorporadora','arquiteto','consulta')"
+STATUS_CHECK = "account_status IN ('pending','approved','rejected','removed')"
 
 
 def table(name, *columns):
@@ -50,8 +54,11 @@ users = table(
         String,
         ForeignKey("users.id", ondelete="SET NULL", deferrable=True, initially="DEFERRED"),
     ),
-    CheckConstraint("role IN ('user','super_admin')"),
-    CheckConstraint("account_status IN ('pending','approved','rejected')"),
+    Column("must_change_password", Integer, nullable=False, server_default="0"),
+    Column("temp_password_expires_at", BigInteger),
+    Column("mfa_required", Integer, nullable=False, server_default="0"),
+    CheckConstraint(ROLE_CHECK, name="users_role_check"),
+    CheckConstraint(STATUS_CHECK, name="users_status_check"),
 )
 for name, columns in {
     "sessions": [
@@ -138,6 +145,16 @@ table(
     Column("views", Integer, nullable=False, server_default="0"),
     Column("last_viewed_at", BigInteger),
 )
+# Administrative changes (user management). Append-only by convention: no route updates or deletes rows.
+table(
+    "audit_log",
+    Column("id", String, primary_key=True),
+    Column("actor_id", String, nullable=False),
+    Column("action", String, nullable=False),
+    Column("target", String),
+    Column("details", Text, nullable=False, server_default="{}"),
+    Column("created_at", BigInteger, nullable=False),
+)
 table("schema_versions", Column("version", Integer, primary_key=True))
 
 
@@ -159,6 +176,23 @@ def one(conn, sql, params=()):
 
 def all_rows(conn, sql, params=()):
     return [dict(row) for row in execute(conn, sql, params).mappings()]
+
+
+def widen_postgres_checks(conn):
+    rows = all_rows(
+        conn,
+        """SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+        WHERE conrelid=to_regclass('users') AND contype='c'
+        AND (pg_get_constraintdef(oid) ~ '\\mrole\\M' OR pg_get_constraintdef(oid) ~ '\\maccount_status\\M')""",
+    )
+    if {row["conname"] for row in rows} == {"users_role_check", "users_status_check"} and all(
+        "consulta" in row["definition"] or "removed" in row["definition"] for row in rows
+    ):
+        return
+    for row in rows:
+        execute(conn, f'ALTER TABLE users DROP CONSTRAINT "{row["conname"]}"')
+    execute(conn, f"ALTER TABLE users ADD CONSTRAINT users_role_check CHECK ({ROLE_CHECK})")
+    execute(conn, f"ALTER TABLE users ADD CONSTRAINT users_status_check CHECK ({STATUS_CHECK})")
 
 
 class Database:
@@ -199,11 +233,16 @@ class Database:
             for name, definition in {
                 "reviewed_at": "BIGINT",
                 "reviewed_by": "TEXT REFERENCES users(id) ON DELETE SET NULL",
+                "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+                "temp_password_expires_at": "BIGINT",
+                "mfa_required": "INTEGER NOT NULL DEFAULT 0",
             }.items():
                 if name not in cols:
                     execute(conn, f"ALTER TABLE users ADD COLUMN {name} {definition}")
             if "last_opened_at" not in {c["name"] for c in inspect(conn).get_columns("studies")}:
                 execute(conn, "ALTER TABLE studies ADD COLUMN last_opened_at BIGINT")
+            if not self.sqlite:
+                widen_postgres_checks(conn)
             execute(conn, "CREATE INDEX IF NOT EXISTS documents_lot ON documents(user_id,lot_id,created_at)")
             execute(
                 conn,
@@ -214,10 +253,52 @@ class Database:
                 "CREATE INDEX IF NOT EXISTS credit_ledger_user_date ON credit_ledger(user_id,created_at)",
             )
             execute(conn, "INSERT INTO schema_versions(version) VALUES(1) ON CONFLICT(version) DO NOTHING")
+        if self.sqlite:
+            self.widen_sqlite_checks()
         if self.sqlite and self.engine.url.database != ":memory:":
             from pathlib import Path
 
             Path(self.engine.url.database).chmod(0o600)
+
+    def widen_sqlite_checks(self):
+        """Older SQLite files keep CHECK(role IN ('user','super_admin')); SQLite cannot alter it in place.
+
+        The users table is rebuilt with the same SQL and the wider checks, with foreign keys off so the
+        DROP does not cascade into sessions, studies or documents.
+        """
+        with self.engine.connect() as conn:
+            row = conn.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+            ).first()
+            sql = row[0] if row else ""
+
+            def check(column):
+                inner = column + r"\s+IN\s*\([^)]*\)"
+                return re.compile(r"CHECK\s*\(\s*(?:\(\s*" + inner + r"\s*\)|" + inner + r")\s*\)", re.I)
+
+            role, status = check("role"), check("account_status")
+            wider = status.sub(f"CHECK ({STATUS_CHECK})", role.sub(f"CHECK ({ROLE_CHECK})", sql))
+            if not sql or wider == sql:
+                return
+            columns = [item[1] for item in conn.exec_driver_sql("PRAGMA table_info(users)")]
+            names = ",".join(f'"{name}"' for name in columns)
+            conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            try:
+                conn.exec_driver_sql("BEGIN IMMEDIATE")
+                conn.exec_driver_sql(
+                    re.sub(r'^CREATE TABLE\s+"?users"?', "CREATE TABLE users_rebuild", wider, count=1)
+                )
+                conn.exec_driver_sql(f"INSERT INTO users_rebuild({names}) SELECT {names} FROM users")
+                conn.exec_driver_sql("DROP TABLE users")
+                conn.exec_driver_sql("ALTER TABLE users_rebuild RENAME TO users")
+                if conn.exec_driver_sql("PRAGMA foreign_key_check").first():
+                    raise RuntimeError("Falha de integridade ao ampliar os perfis de usuário.")
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+            finally:
+                conn.exec_driver_sql("PRAGMA foreign_keys=ON")
 
     @contextmanager
     def transaction(self):
